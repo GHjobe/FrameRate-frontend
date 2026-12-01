@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getParty, getCompatibility, getRecommendations, addFriend, addToGroupQueue } from '@/api/party'
 import { useAuthStore } from '@/stores/auth'
@@ -10,15 +10,19 @@ import BaseButton from '@/components/BaseButton.vue'
 import CompatibilityGauge from '@/components/CompatibilityGauge.vue'
 import GroupMovieRow from '@/components/GroupMovieRow.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
+import WatchTogetherEmpty from '@/components/WatchTogetherEmpty.vue'
 
 const auth = useAuthStore()
 const toast = useToastStore()
 const router = useRouter()
 
-const state = ref('loading') 
+const state = ref('loading') // loading | ready | error | loggedOut
 const members = ref([])
 const compatibility = ref({ percent: null, shared: 0 })
 const recommendations = ref([])
+
+// No score means the party has no movies in common yet (or is only You).
+const hasScore = computed(() => compatibility.value.percent !== null)
 
 const addOpen = ref(false)
 const addError = ref('')
@@ -60,6 +64,7 @@ async function handleAddFriend(name) {
   addError.value = ''
   try {
     const friend = await addFriend(name)
+    // A new member changes the compatibility and the ranking, so reload them.
     await fetchAll()
     addOpen.value = false
     toast.show(`${friend.username} added to your party`)
@@ -82,6 +87,7 @@ async function handleQueue(movie) {
 
 const goToLogin = () => router.push({ name: 'login' })
 
+// Runs on page load, and again if the user logs in or out.
 watch(() => auth.isLoggedIn, load, { immediate: true })
 </script>
 
@@ -135,7 +141,7 @@ watch(() => auth.isLoggedIn, load, { immediate: true })
       <section class="recs" aria-labelledby="recs-title">
         <h2 id="recs-title" class="section-title section-title--strong">Highly Recommended Movies</h2>
         <p class="recs__subtitle">Based on shared ratings</p>
-        <ol class="recs__list">
+        <ol v-if="hasScore" class="recs__list">
           <GroupMovieRow
             v-for="entry in recommendations"
             :key="entry.movie.id"
@@ -143,6 +149,7 @@ watch(() => auth.isLoggedIn, load, { immediate: true })
             @add="handleQueue"
           />
         </ol>
+        <WatchTogetherEmpty v-else />
       </section>
 
       <AddFriendDialog :open="addOpen" :error="addError" :busy="adding" @close="addOpen = false" @submit="handleAddFriend" />
@@ -192,6 +199,7 @@ watch(() => auth.isLoggedIn, load, { immediate: true })
 }
 .section-title--strong { font-weight: 600; }
 
+/* Party Members */
 .party__list {
   display: flex;
   flex-wrap: wrap;
@@ -223,6 +231,7 @@ watch(() => auth.isLoggedIn, load, { immediate: true })
 }
 .party__add:hover { background: var(--color-primary-hover); }
 
+/* Highly Recommended Movies */
 .recs__subtitle { color: var(--color-text-muted); font-size: var(--text-sm); margin-top: var(--space-1); }
 .recs__list {
   margin-top: var(--space-4);

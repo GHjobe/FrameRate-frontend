@@ -2,7 +2,9 @@
 import { computed } from 'vue'
 
 const props = defineProps({
+  // 0-100, or null when there is no score (empty state)
   percent: { type: Number, default: null },
+  // How many movies every party member has rated
   shared: { type: Number, default: 0 },
 })
 
@@ -117,7 +119,7 @@ const label = computed(() =>
   background: var(--color-primary);
 }
 .gauge__count {
-  font-family: var(--font-heading);
+  font-family: var(--font-body);
   font-size: var(--text-2xl);
   font-weight: 700;
   line-height: 1;
