@@ -440,7 +440,7 @@ watch(
 
 /* Preferences */
 .prefs { display: flex; flex-direction: column; gap: var(--space-5, 20px); padding: var(--space-5, 20px); }
-.prefs__title { font-family: var(--font-heading); font-size: var(--text-xl); }
+.prefs__title { font-family: var(--font-body); font-size: var(--text-xl); }
 .prefs__hint { margin-top: calc(var(--space-2) * -1); color: var(--color-text-muted); font-size: var(--text-sm); }
 .field { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .field__label { font-size: var(--text-sm); font-weight: 600; padding: 0; }
