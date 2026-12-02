@@ -9,4 +9,13 @@ export const reviews = [
   { id: 7, movieId: 3, username: 'night_owl_92', avatar: '', rating: 4, text: 'The interrogation scene is the best part of the whole film.', spoiler: true, helpful: 6, helpedBy: [], createdAt: '2026-10-02' },
   { id: 8, movieId: 1, username: 'film_buff_21', avatar: '', rating: 4, text: 'Dense but rewarding. Worth a second watch to catch what you missed.', spoiler: false, helpful: 5, helpedBy: [], createdAt: '2026-10-05' },
   { id: 9, movieId: 1, username: 'sunday_screening', avatar: '', rating: 2, text: 'Beautiful to look at, but I found the plot too busy to care about.', spoiler: false, helpful: 1, helpedBy: [], createdAt: '2026-10-18' },
+    // Suspicious activity (referenced by mocks/suspicion and mocks/reports)
+  { id: 10, movieId: 1, username: 'newfan_8841', avatar: '', rating: 1, text: 'Overrated garbage. Do not waste your time.', spoiler: false, helpful: 0, helpedBy: [], createdAt: '2026-11-25', accountAge: '1 day' },
+  { id: 11, movieId: 1, username: 'filmlover_x2', avatar: '', rating: 1, text: 'Worst movie ever made.', spoiler: false, helpful: 0, helpedBy: [], createdAt: '2026-11-25', accountAge: '1 day' },
+  { id: 12, movieId: 1, username: 'user_29401', avatar: '', rating: 1, text: 'Boring and pretentious.', spoiler: false, helpful: 0, helpedBy: [], createdAt: '2026-11-25', accountAge: '2 days' },
+  { id: 13, movieId: 1, username: 'cine_bot_03', avatar: '', rating: 1, text: 'Zero stars if I could.', spoiler: false, helpful: 0, helpedBy: [], createdAt: '2026-11-26', accountAge: '3 days' },
+  { id: 14, movieId: 3, username: 'mariaS', avatar: '', rating: 5, text: 'Perfect. Nothing else to say.', spoiler: false, helpful: 1, helpedBy: [], createdAt: '2026-11-26', accountAge: '8 months' },
+  { id: 15, movieId: 3, username: 'jun_k', avatar: '', rating: 5, text: 'A masterpiece, 10/10.', spoiler: false, helpful: 0, helpedBy: [], createdAt: '2026-11-26', accountAge: '5 months' },
+  { id: 16, movieId: 3, username: 'ate_lyn', avatar: '', rating: 5, text: 'Best film of the decade.', spoiler: false, helpful: 0, helpedBy: [], createdAt: '2026-11-26', accountAge: '1 year' },
+  { id: 17, movieId: 3, username: 'grumpyfilm', avatar: '', rating: 1, text: 'Absolutely terrible acting, save your money..', spoiler: false, helpful: 0, helpedBy: [], createdAt: '2026-11-27', accountAge: '2 years' },
 ]
