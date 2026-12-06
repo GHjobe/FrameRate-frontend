@@ -1,11 +1,16 @@
 import { defineStore } from 'pinia'
+import { getCurrentUser, logout as logoutRequest } from '@/api/auth'
 import { useLocaleStore } from '@/stores/locale'
 import { usePreferencesStore } from '@/stores/preferences'
 
+// Remembers that this browser logged in, so a first-time visitor skips the /auth/me call
+// (no 401 in the console).
+const HINT = 'fr_signed_in'
+
 /**
- * Who is logged in (fake login for now, no real server yet).
- * role: 'guest' | 'user' | 'moderator'
+ * Who is logged in. role: 'guest' | 'user' | 'moderator' | 'admin'
  *
+ * The real login is setUser(), with the user the backend returned. restore() runs once at startup.
  * On login, this user's own language and preferences are loaded.
  * On logout, both are cleared, so the next person never sees them.
  */
@@ -16,21 +21,42 @@ export const useAuthStore = defineStore('auth', {
   }),
   getters: {
     isLoggedIn: (s) => s.role !== 'guest',
-    isModerator: (s) => s.role === 'moderator',
+    isModerator: (s) => s.role === 'moderator' || s.role === 'admin',
   },
   actions: {
-    fakeLogin(role = 'user', username = null) {
-      this.role = role
-      this.user = { username: username || (role === 'moderator' ? 'mod_demo' : 'demo_user') }
-      // load this user's own saved language and preferences
+    setUser(user) {
+      this.role = user.role
+      this.user = { id: user.id, username: user.username, email: user.email, emailVerified: user.emailVerified }
+      localStorage.setItem(HINT, '1')
       useLocaleStore().loadForUser(this.user.username)
       usePreferencesStore().loadForUser(this.user.username)
     },
-    logout() {
+    // Is there still a valid login cookie? Called once, before the router starts.
+    async restore() {
+      if (!localStorage.getItem(HINT)) return
+      try {
+        this.setUser(await getCurrentUser())
+      } catch {
+        this.clearLocal()
+      }
+    },
+    // Demo login with no server (kept for testing the pages).
+    fakeLogin(role = 'user', username = null) {
+      this.role = role
+      this.user = { username: username || (role === 'moderator' ? 'mod_demo' : 'demo_user') }
+      useLocaleStore().loadForUser(this.user.username)
+      usePreferencesStore().loadForUser(this.user.username)
+    },
+    clearLocal() {
       this.role = 'guest'
       this.user = null
+      localStorage.removeItem(HINT)
       useLocaleStore().reset()
       usePreferencesStore().reset()
+    },
+    logout() {
+      this.clearLocal()
+      logoutRequest().catch(() => {}) // the page does not wait for the server
     },
   },
 })
