@@ -73,7 +73,9 @@ onBeforeUnmount(() => clearInterval(timer))
         <div class="container hero__content">
           <span class="hero__label">Featured</span>
           <h1 class="hero__title">{{ m.title }}</h1>
-          <p class="hero__meta">{{ m.year }} &nbsp;|&nbsp; {{ Math.floor(m.runtime / 60) }}h {{ m.runtime % 60 }}m</p>
+          <p class="hero__meta">
+            {{ m.year }}<template v-if="m.runtime"> &nbsp;|&nbsp; {{ Math.floor(m.runtime / 60) }}h {{ m.runtime % 60 }}m</template>
+          </p>
           <div class="hero__actions">
             <BaseButton variant="secondary" @click="router.push(`/movie/${m.id}`)">Expand</BaseButton>
             <BaseButton variant="text" @click="addToWatchlist(m)">+ Add to Watchlist</BaseButton>

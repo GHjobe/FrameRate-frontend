@@ -1,27 +1,81 @@
-import { delay } from './client'
-import { movies, genres } from '@/mocks/movies'
+import { http, delay } from './client'
 import { forYou } from '@/mocks/forYou'
+import { movies as mockMovies } from '@/mocks/movies'
 
-export const getMovies = () => delay(movies)
-export const getTopRated = () => delay([...movies].sort((a, b) => b.score - a.score))
-export const getPopular = () => delay([...movies].sort((a, b) => b.ratings - a.ratings))
-export const getRecommended = () => delay(movies.slice(0, 5))
+// Movies from the backend arrive in the shape the pages use: {id, title, year, runtime, synopsis,
+// poster, backdrop, genres, score, ratings}. Lists come as {results, page, totalPages, ...}.
+
+export const getGenres = async () => (await http.get('/genres')).data.genres.map((g) => g.name)
+
+// The Home page asks for popular movies three times at once (hero, row, recommended).
+// Share one request for 30 seconds instead of sending three.
+let popular = null
+export const getPopular = () => {
+  if (!popular || Date.now() - popular.time > 30000) {
+    const promise = http.get('/movies/popular').then((res) => res.data.results)
+    popular = { time: Date.now(), promise }
+    promise.catch(() => {
+      popular = null // do not remember a failure
+    })
+  }
+  return popular.promise
+}
+
+// The hero carousel: the first few popular movies that have a backdrop.
+export const getFeatured = async () => (await getPopular()).filter((m) => m.backdrop).slice(0, 3)
+
+// FrameRate's own ranking. While nobody has rated anything, show TMDB's best rated movies instead,
+// so the row is not empty. Remove the fallback once there is enough rating data.
+export const getTopRated = async () => {
+  const { data } = await http.get('/movies/top-rated')
+  if (data.length) return data
+  return (await http.get('/movies/discover', { params: { sort: 'top_rated' } })).data.results
+}
+
+// TODO: replaced by GET /api/recommendations in the next step. Popular movies for now.
+export const getRecommended = async () => (await getPopular()).slice(0, 5)
+
+export const searchMovies = async (query) => {
+  const q = query.trim()
+  if (!q) return []
+  try {
+    return (await http.get('/movies/search', { params: { q } })).data.results
+  } catch {
+    return [] // the page has no error state yet, so show "no results"
+  }
+}
+
+export const getSimilarMovies = async (id) => (await http.get(`/movies/${Number(id)}/similar`)).data.results.slice(0, 4)
+
+// One movie with the "where to watch" lists added. Returns null when TMDB has no such movie.
+export const getMovie = async (id) => {
+  const movieId = Number(id)
+  try {
+    const [{ data: movie }, watch] = await Promise.all([
+      http.get(`/movies/${movieId}`),
+      http.get(`/movies/${movieId}/watch`).catch(() => null), // the region defaults to PH
+    ])
+    const names = (list) => (list ?? []).map((p) => p.name)
+    const w = watch?.data
+    return {
+      ...movie,
+      providers: w ? { stream: names(w.stream), rent: names(w.rent), buy: names(w.buy), other: names(w.other) } : undefined,
+    }
+  } catch (e) {
+    if (e.code === 'MOVIE_NOT_FOUND') return null
+    throw e
+  }
+}
+
+// ---- still mock data (replaced in the next steps) ----
 // Movies for the For You page, each with `match` (percent) and `reason`, best match first.
 export const getForYou = () =>
   delay(
     forYou
       .map((r) => {
-        const movie = movies.find((m) => m.id === r.movieId)
+        const movie = mockMovies.find((m) => m.id === r.movieId)
         return movie ? { ...movie, match: r.match, reason: r.reason } : null
       })
       .filter(Boolean)
       .sort((a, b) => b.match - a.match),
   )
-export const getFeatured = () => delay(movies.slice(0, 3))
-export const getGenres = () => delay(genres)
-export const getMovie = (id) => delay(movies.find((m) => m.id === Number(id)) ?? null)
-export const getSimilarMovies = (id) => delay(movies.filter((m) => m.id !== Number(id)).slice(0, 4))
-export const searchMovies = (query) => {
-  const q = query.trim().toLowerCase()
-  return delay(q ? movies.filter((m) => m.title.toLowerCase().includes(q)) : [])
-}
