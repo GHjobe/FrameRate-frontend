@@ -1,7 +1,6 @@
-import { delay } from './client'
-import { watchlist } from '@/mocks/watchlist'
+import { http } from './client'
 
-// Every status a watchlist item can have, in tab order. `value` is what is stored.
+// Every status a watchlist item can have, in tab order. `value` is what the pages use.
 export const WATCHLIST_STATUSES = [
   { value: 'plan', label: 'Plan to Watch' },
   { value: 'watched', label: 'Watched' },
@@ -9,25 +8,28 @@ export const WATCHLIST_STATUSES = [
   { value: 'dropped', label: 'Dropped' },
 ]
 
-export const getWatchlist = () => delay(watchlist)
+// The pages say 'hold', the backend says 'on_hold'.
+const toBackend = (status) => (status === 'hold' ? 'on_hold' : status)
+const toPage = (status) => (status === 'on_hold' ? 'hold' : status)
 
-export const updateWatchlistStatus = (movieId, status) => {
-  const item = watchlist.find((w) => w.movieId === movieId)
-  if (item) item.status = status
-  return delay(item)
+// Backend item: {tmdb_id, title, poster_path, movie, status, added_at, updated_at}
+// Page item:    {movieId, status, dateAdded, movie}
+const toItem = (i) => ({
+  movieId: i.tmdb_id,
+  status: toPage(i.status),
+  dateAdded: i.added_at.slice(0, 10),
+  movie: i.movie,
+})
+
+export const getWatchlist = async () => (await http.get('/watchlist')).data.items.map(toItem)
+
+export const updateWatchlistStatus = async (movieId, status) =>
+  toItem((await http.put(`/watchlist/${movieId}`, { status: toBackend(status) })).data)
+
+export const removeFromWatchlist = async (movieId) => {
+  await http.delete(`/watchlist/${movieId}`)
+  return true
 }
 
-export const removeFromWatchlist = (movieId) => {
-  const i = watchlist.findIndex((w) => w.movieId === movieId)
-  if (i !== -1) watchlist.splice(i, 1)
-  return delay(true)
-}
-
-export const addToWatchlist = (movieId, status = 'plan') => {
-  let item = watchlist.find((w) => w.movieId === movieId)
-  if (!item) {
-    item = { movieId, status, dateAdded: new Date().toISOString().slice(0, 10) }
-    watchlist.push(item)
-  }
-  return delay(item)
-}
+export const addToWatchlist = async (movieId, status = 'plan') =>
+  toItem((await http.put(`/watchlist/${movieId}`, { status: toBackend(status) })).data)

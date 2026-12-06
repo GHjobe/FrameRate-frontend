@@ -16,7 +16,7 @@ const emit = defineEmits(['add'])
     </RouterLink>
     <div class="card__meta">
       <span class="card__year">{{ movie.year }}</span>
-      <ScoreBadge :score="movie.score" :ratings="movie.ratings" />
+      <ScoreBadge v-if="typeof movie.score === 'number'" :score="movie.score" :ratings="movie.ratings" />
     </div>
     <button type="button" class="card__add" :aria-label="`Add ${movie.title} to watchlist`" @click="emit('add', movie)">+</button>
   </article>

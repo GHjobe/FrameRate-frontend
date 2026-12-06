@@ -2,7 +2,6 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getWatchlist, updateWatchlistStatus, removeFromWatchlist, WATCHLIST_STATUSES } from '@/api/watchlist'
-import { getMovies } from '@/api/movies'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import BaseAvatar from '@/components/BaseAvatar.vue'
@@ -126,12 +125,9 @@ async function load() {
   const current = ++requestId
   state.value = 'loading'
   try {
-    const [list, movies] = await Promise.all([getWatchlist(), getMovies()])
+    const list = await getWatchlist() // each item already carries its movie
     if (current !== requestId) return
-    const byId = new Map((movies ?? []).map((m) => [m.id, m]))
-    items.value = (list ?? [])
-      .filter((w) => byId.has(w.movieId))
-      .map((w) => ({ ...w, movie: byId.get(w.movieId) }))
+    items.value = list ?? []
     state.value = 'ready'
   } catch {
     if (current === requestId) state.value = 'error'
