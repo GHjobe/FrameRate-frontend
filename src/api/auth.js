@@ -1,44 +1,21 @@
-import { users } from '@/mocks/users'
+import { http } from './client'
 
-const wait = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms))
+// The backend sends {id, username, email, role, emailVerified, onboardingCompleted}.
+// The pages also read isNew: a first login goes to onboarding.
+const toUser = (u) => ({ ...u, isNew: u.onboardingCompleted === false })
 
 export const login = async (identifier, password) => {
-  await wait()
-  const id = identifier.trim().toLowerCase()
-  const user = users.find(
-    (u) => u.username.toLowerCase() === id || u.email.toLowerCase() === id,
-  )
-  if (!user || user.password !== password) {
-    throw new Error('Invalid username/email or password.')
-  }
-  return { username: user.username, role: user.role, isNew: user.isNew === true }
+  const { data } = await http.post('/auth/login', { identifier, password })
+  return toUser(data)
 }
 
 export const register = async ({ username, email, password }) => {
-  await wait()
-  // Fake rule: the username "blocked" simulates a device that already has an account
-  if (username.trim().toLowerCase() === 'blocked') {
-    const err = new Error('device-blocked')
-    err.code = 'DEVICE_BLOCKED'
-    throw err
-  }
-  if (users.some((u) => u.username.toLowerCase() === username.trim().toLowerCase())) {
-    const err = new Error('That username is already taken.')
-    err.field = 'username'
-    throw err
-  }
-  if (users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase())) {
-    const err = new Error('That email is already registered.')
-    err.field = 'email'
-    throw err
-  }
-  // In-memory only: lost on page refresh (mock)
-  users.push({
-    username: username.trim(),
-    email: email.trim(),
-    password,
-    role: 'user',
-    isNew: true,
-  })
+  await http.post('/auth/register', { username: username.trim(), email: email.trim(), password })
+  // The backend signs a new user in. The page sends them to the log in form instead, so end that session.
+  await http.post('/auth/logout').catch(() => {})
   return { ok: true }
 }
+
+export const logout = () => http.post('/auth/logout')
+
+export const getCurrentUser = async () => toUser((await http.get('/auth/me')).data)

@@ -62,7 +62,7 @@ async function submitLogin() {
   loading.value = true
   try {
     const user = await login(loginForm.identifier, loginForm.password)
-    auth.fakeLogin(user.role, user.username)
+    auth.setUser(user)
     toast.show(`Welcome back, ${user.username}!`)
     // First login of a new account: set preferences first
     router.push(user.isNew && !prefs.completed ? '/onboarding' : '/')
@@ -93,7 +93,7 @@ async function submitRegister() {
     view.value = 'verify'
   } catch (e) {
     if (e.code === 'DEVICE_BLOCKED') view.value = 'blocked'
-    else if (e.field) errors[e.field] = e.message
+    else if (e.fields && Object.keys(e.fields).length) Object.assign(errors, e.fields)
     else errors.username = e.message
   } finally {
     loading.value = false
