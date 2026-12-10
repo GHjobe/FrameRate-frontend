@@ -1,43 +1,58 @@
-import { delay } from './client'
-import { movies } from '@/mocks/movies'
-import { flaggedMovies } from '@/mocks/suspicion'
+import { http } from './client'
 
-const ACTION_STATUS = { confirm: 'confirmed', dismiss: 'dismissed' }
-export const SUSPICION_ACTIONS = Object.keys(ACTION_STATUS)
+export const SUSPICION_ACTIONS = ['confirm', 'dismiss']
 
-// A flag joined with its movie, copied so callers can't mutate the mock.
-// `id` is the movie id, which is what the dashboard uses.
-const toRow = (flag, movie) => ({
-  ...flag,
-  id: movie.id,
-  title: movie.title,
-  year: movie.year,
-  signals: [...flag.signals],
-  daily: flag.daily.map((d) => ({ ...d })),
-  ratings: flag.ratings.map((r) => ({ ...r })),
+// The backend sends a case: {id, tmdbId, title, year, status, score, zScore, ratingCount, signals, daily, ratings, note, ...}
+//   signals: {spike, extreme, new, linked}, each {value, points}
+//   daily:   [{date, count}], oldest first
+//   ratings: [{ratingId, userId, username, score, createdAt, accountAgeDays}]
+// The dashboard wants one row per movie: id is the MOVIE id, signals are sentences, and the account age is text.
+const percent = (value) => `${Math.round(value * 100)}%`
+
+// One sentence for each signal that added to the score, the strongest first.
+const SIGNAL_TEXT = {
+  spike: (v) => `Sudden spike in ratings (z-score ${v.toFixed(1)})`,
+  extreme: (v) => `${percent(v)} of the ratings are 1 or 5 stars`,
+  new: (v) => `${percent(v)} of the ratings come from accounts under 7 days old`,
+  linked: (v) => `${percent(v)} of the raters share a device or network`,
+}
+
+const signalSentences = (signals) =>
+  Object.entries(signals ?? {})
+    .filter(([name, s]) => s.points > 0 && SIGNAL_TEXT[name])
+    .sort((a, b) => b[1].points - a[1].points)
+    .map(([name, s]) => SIGNAL_TEXT[name](s.value))
+
+const ageText = (days) => {
+  if (days === null || days === undefined) return 'unknown'
+  if (days < 1) return 'under 1 day'
+  if (days < 60) return `${days} day${days === 1 ? '' : 's'}`
+  const months = Math.floor(days / 30)
+  return months < 24 ? `${months} months` : `${Math.floor(days / 365)} years`
+}
+
+const toRow = (c) => ({
+  id: c.tmdbId,
+  caseId: c.id,
+  title: c.title ?? `Movie #${c.tmdbId}`,
+  year: c.year ?? '',
+  status: c.status,
+  score: c.score,
+  note: c.note,
+  signals: signalSentences(c.signals),
+  daily: c.daily ?? [],
+  ratings: (c.ratings ?? []).map((r) => ({
+    reviewId: r.ratingId,
+    user: r.username ?? `user #${r.userId}`,
+    stars: r.score,
+    date: (r.createdAt ?? '').slice(0, 10),
+    accountAge: ageText(r.accountAgeDays),
+  })),
 })
 
-export const getFlaggedMovies = () =>
-  delay(
-    flaggedMovies
-      .map((f) => {
-        const movie = movies.find((m) => m.id === f.movieId)
-        return movie ? toRow(f, movie) : null // skip flags pointing at a movie that doesn't exist
-      })
-      .filter(Boolean)
-      .sort((a, b) => b.score - a.score),
-  )
+// Movies whose ratings the detector quarantined and that still need a decision, highest score first.
+export const getFlaggedMovies = async () => (await http.get('/mod/suspicion', { params: { status: 'open' } })).data.cases.map(toRow)
 
-// id is the movie id.
-export const resolveFlag = (id, { action, note }) => {
-  const flag = flaggedMovies.find((f) => f.movieId === Number(id))
-  const movie = movies.find((m) => m.id === Number(id))
-  if (!flag || !movie) return Promise.reject(new Error('Flagged movie not found.'))
-  if (flag.status !== 'open') return Promise.reject(new Error('This flag was already resolved.'))
-  if (!ACTION_STATUS[action]) return Promise.reject(new Error('Unknown action.'))
-  if (!note || !note.trim()) return Promise.reject(new Error('Please add a note.'))
-  flag.status = ACTION_STATUS[action]
-  flag.note = note.trim()
-  flag.resolvedAt = new Date().toISOString()
-  return delay(toRow(flag, movie))
-}
+// id is the movie id. confirm removes the quarantined ratings for good; dismiss puts them back.
+export const resolveFlag = async (id, { action, note }) =>
+  toRow((await http.post(`/mod/suspicion/${Number(id)}/decision`, { decision: action, note: note.trim() })).data)

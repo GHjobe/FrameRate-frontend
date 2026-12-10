@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseTabs from '@/components/BaseTabs.vue'
+import DevicesPanel from '@/components/DevicesPanel.vue'
 import ReportsQueue from '@/components/ReportsQueue.vue'
 import SuspicionDashboard from '@/components/SuspicionDashboard.vue'
 
@@ -13,6 +14,7 @@ const auth = useAuthStore()
 const TABS = [
   { key: 'reports', label: 'Reports Queue' },
   { key: 'suspicion', label: 'Suspicion Dashboard' },
+  { key: 'devices', label: 'Shared Devices' },
 ]
 const activeTab = ref('reports')
 </script>
@@ -31,7 +33,8 @@ const activeTab = ref('reports')
 
       <div class="moderation__body">
         <ReportsQueue v-if="activeTab === 'reports'" />
-        <SuspicionDashboard v-else />
+        <SuspicionDashboard v-else-if="activeTab === 'suspicion'" />
+        <DevicesPanel v-else />
       </div>
     </template>
   </main>

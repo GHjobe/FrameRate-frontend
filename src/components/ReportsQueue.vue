@@ -75,7 +75,13 @@ async function act(action) {
     const updated = await resolveReport(report.id, { action, note: note.value })
     // After the change, move on to the next report that is still open.
     const index = queue.value.findIndex((r) => r.id === report.id)
-    reports.value = reports.value.map((r) => (r.id === updated.id ? updated : r))
+    reports.value = reports.value.map((r) => (r.id === report.id ? { ...r, status: updated.status } : r))
+    // Hiding a review or suspending its author settles every open report on that review.
+    if (action !== 'dismiss') {
+      reports.value = reports.value.map((r) =>
+        r.targetId === report.targetId && r.status === 'open' ? { ...r, status: updated.status } : r,
+      )
+    }
     const next = queue.value[index] ?? queue.value[index - 1] ?? null
     selectedId.value = null
     select(next?.id ?? null)

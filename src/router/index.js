@@ -22,7 +22,7 @@ const routes = [
   { path: '/watch-together', name: 'watch-together', component: () => import('@/pages/WatchTogetherPage.vue') },
   { path: '/verify', name: 'verify', component: () => import('@/pages/VerifyPage.vue') },
   { path: '/profile', name: 'profile', component: () => import('@/pages/ProfilePage.vue') },
-  { path: '/moderation', name: 'moderation', component: () => import('@/pages/ModerationPage.vue') },,
+  { path: '/moderation', name: 'moderation', component: () => import('@/pages/ModerationPage.vue') },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/pages/NotFoundPage.vue') },
 ]
 
