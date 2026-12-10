@@ -11,7 +11,7 @@ const HINT = 'fr_signed_in'
  * Who is logged in. role: 'guest' | 'user' | 'moderator' | 'admin'
  *
  * The real login is setUser(), with the user the backend returned. restore() runs once at startup.
- * On login, this user's own language and preferences are loaded.
+ * On login, this user's own language and preferences are loaded (preferences come from the backend).
  * On logout, both are cleared, so the next person never sees them.
  */
 export const useAuthStore = defineStore('auth', {
@@ -29,13 +29,14 @@ export const useAuthStore = defineStore('auth', {
       this.user = { id: user.id, username: user.username, email: user.email, emailVerified: user.emailVerified }
       localStorage.setItem(HINT, '1')
       useLocaleStore().loadForUser(this.user.username)
-      usePreferencesStore().loadForUser(this.user.username)
+      // Returns the promise for the saved preferences, so restore() can wait for them.
+      return usePreferencesStore().loadForUser(this.user.username)
     },
     // Is there still a valid login cookie? Called once, before the router starts.
     async restore() {
       if (!localStorage.getItem(HINT)) return
       try {
-        this.setUser(await getCurrentUser())
+        await this.setUser(await getCurrentUser())
       } catch {
         this.clearLocal()
       }

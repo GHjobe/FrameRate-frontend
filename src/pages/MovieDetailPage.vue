@@ -13,6 +13,8 @@ import {
   WATCHLIST_STATUSES,
 } from '@/api/watchlist'
 import { useAuthStore } from '@/stores/auth'
+import { usePreferencesStore } from '@/stores/preferences'
+import { countryNameToCode } from '@/utils/countriesAndLanguages'
 import { useToastStore } from '@/stores/toast'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseDropdown from '@/components/BaseDropdown.vue'
@@ -28,6 +30,7 @@ import SkeletonLoader from '@/components/SkeletonLoader.vue'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const prefs = usePreferencesStore()
 const toast = useToastStore()
 
 const state = ref('loading') // loading | ready | notfound | error
@@ -52,6 +55,9 @@ const refreshWatchlist = async () => {
   watchlist.value = (list ?? []).map((item) => ({ ...item }))
 }
 
+// "Where to Watch" is for the region the user picked (Philippines until they pick one).
+const regionCode = () => (auth.isLoggedIn ? countryNameToCode(prefs.region) : 'PH')
+
 const refreshFavorites = async () => {
   favoriteIds.value = auth.isLoggedIn ? await getFavoriteIds().catch(() => []) : []
 }
@@ -62,7 +68,7 @@ async function load(id) {
   activeTab.value = 'overview'
   reportOverride.value = null
   try {
-    const [m, sim, , revs] = await Promise.all([getMovie(id), getSimilarMovies(id), refreshWatchlist(), getReviews(id), refreshFavorites()])
+    const [m, sim, , revs] = await Promise.all([getMovie(id, regionCode()), getSimilarMovies(id), refreshWatchlist(), getReviews(id), refreshFavorites()])
     if (current !== requestId) return // a newer navigation took over
     movie.value = m ?? null
     similar.value = sim ?? []
@@ -76,7 +82,7 @@ async function load(id) {
 }
 
 watch(
-  () => [route.params.id, auth.isLoggedIn],
+  () => [route.params.id, auth.isLoggedIn, prefs.region],
   ([id]) => load(id),
   { immediate: true },
 )
@@ -149,7 +155,7 @@ const isHelped = (r) => auth.isLoggedIn && r.myVote === true
 // Re-read the reviews and the movie, because a new rating changes the score and the star breakdown.
 async function refreshReviewsAndScore() {
   const id = movie.value.id
-  const [revs, fresh] = await Promise.all([getReviews(id), getMovie(id)])
+  const [revs, fresh] = await Promise.all([getReviews(id), getMovie(id, regionCode())])
   reviews.value = revs
   if (fresh) movie.value = { ...movie.value, score: fresh.score, ratings: fresh.ratings, distribution: fresh.distribution }
 }

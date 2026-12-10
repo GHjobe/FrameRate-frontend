@@ -1,13 +1,15 @@
 import { defineStore } from 'pinia'
+import { getPreferences, savePreferences } from '@/api/onboarding'
+import { useLocaleStore } from '@/stores/locale'
 
 /**
  * What the logged-in user picked in Onboarding: genres, streaming services,
  * region, language, blur spoilers, and whether Onboarding is done.
  *
- * These are saved PER USER (key = framerate_preferences:<username>), so one
- * user never sees or changes another user's choices.
+ * The backend keeps them (GET and PUT /api/preferences), so they follow the user to any device.
+ * A copy is also saved in this browser (key = framerate_preferences:<username>), so the app still
+ * has something to show if the server cannot be reached.
  * The auth store calls loadForUser() on login and reset() on logout.
- * Stored in localStorage for now; replace read() and write() with backend calls later.
  */
 
 const KEY = 'framerate_preferences'
@@ -50,28 +52,42 @@ function write(username, data) {
 export const usePreferencesStore = defineStore('preferences', {
   state: () => ({ ...defaults(), owner: null }), // owner = username these choices belong to
   actions: {
-    // Called on login: load this user's saved choices (or empty defaults for a new user)
-    loadForUser(username) {
+    // Called on login: load this user's saved choices from the backend (or from this browser's copy
+    // when the server cannot be reached). Returns a promise that finishes when they are loaded.
+    async loadForUser(username) {
       Object.assign(this, defaults(), read(username), { owner: username })
+      try {
+        const saved = await getPreferences()
+        if (this.owner !== username) return // someone else logged in meanwhile
+        Object.assign(this, saved)
+        this.persist()
+        // A user who finished onboarding keeps the language they chose on every device.
+        if (saved.completed) useLocaleStore().setLanguage(saved.language, username)
+      } catch {
+        // keep the copy from this browser
+      }
     },
     // Called on logout: clear everything so the next user starts clean
     reset() {
       Object.assign(this, defaults(), { owner: null })
     },
-    save({ genres, providers, region, language, blurSpoilers }) {
-      this.genres = genres
-      this.providers = providers
-      this.region = region
-      this.language = language
-      this.blurSpoilers = blurSpoilers
-      this.completed = true
+    // Send the choices to the backend. Throws when that fails, so the page can say so.
+    async save({ genres, providers, region, language, blurSpoilers }) {
+      const saved = await savePreferences({ genres, providers, region, language, blurSpoilers })
+      Object.assign(this, saved)
       this.persist()
     },
-    skip() {
-      this.completed = true
-      this.persist()
+    // "Skip" in Onboarding: finish it without picking anything.
+    async skip() {
+      await this.save({
+        genres: this.genres,
+        providers: this.providers,
+        region: this.region,
+        language: this.language,
+        blurSpoilers: this.blurSpoilers,
+      })
     },
-    // Save to this user's own storage key
+    // Save this browser's copy
     persist() {
       if (!this.owner) return
       write(this.owner, {

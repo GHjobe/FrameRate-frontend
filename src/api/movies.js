@@ -82,13 +82,14 @@ export const searchMovies = async (query) => {
 
 export const getSimilarMovies = async (id) => (await http.get(`/movies/${Number(id)}/similar`)).data.results.slice(0, 4)
 
-// One movie with the "where to watch" lists added. Returns null when TMDB has no such movie.
-export const getMovie = async (id) => {
+// One movie with the "where to watch" lists added, for a region (a 2-letter country code, PH by default).
+// Returns null when TMDB has no such movie.
+export const getMovie = async (id, region = 'PH') => {
   const movieId = Number(id)
   try {
     const [{ data: movie }, watch] = await Promise.all([
       http.get(`/movies/${movieId}`),
-      http.get(`/movies/${movieId}/watch`).catch(() => null), // the region defaults to PH
+      http.get(`/movies/${movieId}/watch`, { params: { region } }).catch(() => null),
     ])
     const names = (list) => (list ?? []).map((p) => p.name)
     const w = watch?.data
