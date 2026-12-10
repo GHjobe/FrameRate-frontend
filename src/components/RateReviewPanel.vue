@@ -13,7 +13,7 @@ const props = defineProps({
   review: { type: Object, default: null }, // the user's existing review, if any (edit mode)
   busy: Boolean,
 })
-const emit = defineEmits(['submit'])
+const emit = defineEmits(['submit', 'remove'])
 
 const rating = ref(0)
 const text = ref('')
@@ -41,7 +41,7 @@ const submit = () => {
 
 <template>
   <section class="rate" aria-labelledby="rate-title">
-    <h3 id="rate-title" class="rate__title">{{ review ? 'Edit your review' : 'Rate & Review' }}</h3>
+    <h3 id="rate-title" class="rate__title">{{ review?.id ? 'Edit your review' : review ? 'Edit your rating' : 'Rate & Review' }}</h3>
 
     <div class="rate__movie">
       <div class="rate__thumb">
@@ -68,6 +68,7 @@ const submit = () => {
     <BaseCheckbox v-model="spoiler" label="Contains spoilers" />
 
     <div class="rate__actions">
+      <BaseButton v-if="review" variant="text" :disabled="busy" @click="emit('remove')">Delete my rating</BaseButton>
       <BaseButton variant="text" @click="fill">Cancel</BaseButton>
       <BaseButton :disabled="busy" @click="submit">{{ review ? 'Save' : 'Submit' }}</BaseButton>
     </div>

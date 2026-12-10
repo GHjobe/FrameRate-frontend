@@ -1,16 +1,20 @@
-import { delay } from './client'
+import { delay, http } from './client'
 import { reports } from '@/mocks/reports'
 import { reviews } from '@/mocks/reviews'
 
-// Start after the highest seeded id, so new reports never reuse one.
-let nextId = Math.max(0, ...reports.map((r) => r.id)) + 1
+// Report a review. `reason` is one of REPORT_REASONS' values; `details` is optional text.
+// The backend only has reports for reviews, and one report per person per review (409 CONFLICT).
+export const REPORT_REASONS = [
+  { value: 'spam', label: 'Spam' },
+  { value: 'abuse', label: 'Abuse or harassment' },
+  { value: 'spoiler_not_tagged', label: 'Spoiler not tagged' },
+  { value: 'other', label: 'Other' },
+]
 
-// type: 'movie' | 'review'; targetId: the movie or review id
-export const submitReport = ({ type, targetId, reason, details = '', reporter }) => {
-  if (!reason) return Promise.reject(new Error('Please choose a reason.'))
-  const report = { id: nextId++, type, targetId, reason, details: details.trim(), reporter, status: 'open', createdAt: new Date().toISOString() }
-  reports.push(report)
-  return delay({ ...report })
+export const submitReport = async ({ reviewId, reason, details = '' }) => {
+  const body = { reason }
+  if (details.trim()) body.details = details.trim()
+  return (await http.post(`/reviews/${reviewId}/report`, body)).data
 }
 
 // For the Moderation page. Reported reviews are joined in, so the page gets

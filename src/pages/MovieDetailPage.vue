@@ -1,10 +1,10 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMovie, getSimilarMovies } from '@/api/movies'
 import { addFavorite, getFavoriteIds, removeFavorite } from '@/api/profile'
 import { submitReport } from '@/api/reports'
-import { getReviews, addReview, updateReview, toggleHelpful, deleteReview } from '@/api/reviews'
+import { getReviews, saveRating, removeRating, addReview, updateReview, toggleHelpful, deleteReview } from '@/api/reviews'
 import {
   getWatchlist,
   addToWatchlist,
@@ -38,7 +38,7 @@ const reviews = ref([])
 const visibleCount = ref(PAGE_SIZE)
 const saving = ref(false)
 const reporting = ref(false)
-const reportOverride = ref(null) // set when a review is being reported; null = report the movie
+const reportOverride = ref(null) // the review being reported; null = the report form is closed
 const reportKey = ref(0) // bumped after a report is sent so the form starts fresh
 const quickAccessEl = ref(null)
 const watchlist = ref([])
@@ -47,7 +47,6 @@ const activeTab = ref('overview')
 let requestId = 0
 
 // ---------- data loading ----------
-// Copy items so Vue sees changes made to the mock array by the API layer.
 const refreshWatchlist = async () => {
   const list = auth.isLoggedIn ? await getWatchlist() : []
   watchlist.value = (list ?? []).map((item) => ({ ...item }))
@@ -122,7 +121,7 @@ const visibleProviderGroups = computed(() =>
 
 const tabs = computed(() => [
   { key: 'overview', label: 'Overview' },
-  { key: 'reviews', label: 'Reviews', count: reviews.value.length },
+  { key: 'reviews', label: 'Reviews', count: textReviews.value.length },
   { key: 'similar', label: 'Similar Movies', count: similar.value.length },
 ])
 
@@ -138,18 +137,22 @@ const onRateReview = () => {
   scrollToPanel()
 }
 
-const onReport = () => {
-  if (!requireLogin('report a movie')) return
-  reportOverride.value = null
-  scrollToPanel()
-}
-
 // ---------- reviews ----------
+// `reviews` holds everything people said. Reviews with text have an id; someone who only rated has id null.
 const isOwn = (r) => auth.isLoggedIn && r.username === auth.user?.username
+const textReviews = computed(() => reviews.value.filter((r) => r.id !== null))
 // The signed-in user's own review is pinned to the top.
-const orderedReviews = computed(() => [...reviews.value.filter(isOwn), ...reviews.value.filter((r) => !isOwn(r))])
+const orderedReviews = computed(() => [...textReviews.value.filter(isOwn), ...textReviews.value.filter((r) => !isOwn(r))])
 const visibleReviews = computed(() => orderedReviews.value.slice(0, visibleCount.value))
-const isHelped = (r) => auth.isLoggedIn && r.helpedBy.includes(auth.user?.username)
+const isHelped = (r) => auth.isLoggedIn && r.myVote === true
+
+// Re-read the reviews and the movie, because a new rating changes the score and the star breakdown.
+async function refreshReviewsAndScore() {
+  const id = movie.value.id
+  const [revs, fresh] = await Promise.all([getReviews(id), getMovie(id)])
+  reviews.value = revs
+  if (fresh) movie.value = { ...movie.value, score: fresh.score, ratings: fresh.ratings, distribution: fresh.distribution }
+}
 
 async function handleHelpful(review) {
   if (!requireLogin('mark reviews as helpful')) return
@@ -158,72 +161,69 @@ async function handleHelpful(review) {
     return
   }
   try {
-    const updated = await toggleHelpful(review.id, auth.user.username)
+    const updated = await toggleHelpful(review)
     reviews.value = reviews.value.map((r) => (r.id === updated.id ? updated : r))
-  } catch {
-    toast.show('Could not update your vote', 'error')
+  } catch (e) {
+    toast.show(e?.message || 'Could not update your vote', 'error')
   }
 }
 
 const scrollToPanel = () => quickAccessEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 const onEditReview = () => scrollToPanel()
 
-// The user's own review (if any) fills the Rate & Review panel in edit mode.
-const ownReview = computed(() => reviews.value.find(isOwn) ?? null)
+// The user's own rating or review (if any) fills the Rate & Review panel in edit mode.
+const ownEntry = computed(() => reviews.value.find(isOwn) ?? null)
 const movieSubtitle = computed(() => [movie.value?.year, runtimeLabel.value].filter(Boolean).join(' · '))
 
 async function handleSubmitReview(form) {
   if (!requireLogin('rate and review movies')) return
   saving.value = true
+  const own = ownEntry.value
   try {
-    if (ownReview.value) {
-      const updated = await updateReview(ownReview.value.id, form)
-      reviews.value = reviews.value.map((r) => (r.id === updated.id ? updated : r))
-      toast.show('Your review was updated')
-    } else {
-      const created = await addReview({ movieId: movie.value.id, username: auth.user.username, ...form })
-      reviews.value = [created, ...reviews.value]
-      toast.show('Your review was posted')
+    await saveRating(movie.value.id, form.rating)
+    if (form.text) {
+      if (own?.id) await updateReview(own.id, { text: form.text, spoiler: form.spoiler })
+      else await addReview({ movieId: movie.value.id, text: form.text, spoiler: form.spoiler })
+    } else if (own?.id) {
+      await deleteReview(own.id) // the text was cleared: keep the stars, drop the review
     }
+    await refreshReviewsAndScore()
+    toast.show(form.text ? (own?.id ? 'Your review was updated' : 'Your review was posted') : 'Your rating was saved')
     activeTab.value = 'reviews'
   } catch (e) {
     toast.show(e?.message || 'Could not save your review', 'error')
+    await refreshReviewsAndScore().catch(() => {}) // the stars may have been saved even if the text was not
   } finally {
     saving.value = false
   }
 }
 
-async function onDeleteReview(review) {
+// Removes the rating together with any review text.
+async function handleRemoveRating() {
   try {
-    await deleteReview(review.id)
-    reviews.value = reviews.value.filter((r) => r.id !== review.id)
-    toast.show('Your review was deleted')
-  } catch {
-    toast.show('Could not delete your review', 'error')
+    await removeRating(movie.value.id)
+    await refreshReviewsAndScore()
+    toast.show('Your rating and review were deleted')
+  } catch (e) {
+    toast.show(e?.message || 'Could not delete your rating', 'error')
   }
 }
+const onDeleteReview = () => handleRemoveRating()
 
-const reportTarget = computed(
-  () => reportOverride.value ?? { type: 'movie', id: movie.value.id, label: movie.value.title },
-)
+// Reports are for reviews only: pick one with its Report button.
+const reportTarget = computed(() => reportOverride.value)
 
 const onReportReview = (review) => {
   if (!requireLogin('report a review')) return
   reportOverride.value = { type: 'review', id: review.id, label: `review by ${review.username}` }
-  scrollToPanel()
+  nextTick(scrollToPanel)
 }
 
 async function handleSubmitReport({ reason, details }) {
   if (!requireLogin('report content')) return
   reporting.value = true
   try {
-    await submitReport({
-      type: reportTarget.value.type,
-      targetId: reportTarget.value.id,
-      reason,
-      details,
-      reporter: auth.user.username,
-    })
+    await submitReport({ reviewId: reportTarget.value.id, reason, details })
     toast.show('Thanks, your report was submitted')
     reportOverride.value = null
     reportKey.value += 1
@@ -385,7 +385,6 @@ const statusModel = computed({
               <BaseButton variant="secondary" :aria-pressed="isFavorite" @click="toggleFavorite">
                 {{ isFavorite ? '♥ Favorited' : '♡ Add to Favorites' }}
               </BaseButton>
-              <BaseButton variant="danger" @click="onReport">Report</BaseButton>
             </div>
           </section>
 
@@ -404,7 +403,7 @@ const statusModel = computed({
           </section>
 
           <section v-else-if="activeTab === 'reviews'" class="tab-panel">
-            <p v-if="!reviews.length" class="muted">No reviews yet. Be the first to rate and review this movie.</p>
+            <p v-if="!textReviews.length" class="muted">No reviews yet. Be the first to rate and review this movie.</p>
             <div v-else class="reviews">
               <ReviewCard
                 v-for="r in visibleReviews"
@@ -418,11 +417,11 @@ const statusModel = computed({
                 @delete="onDeleteReview"
               />
               <BaseButton
-                v-if="reviews.length > visibleCount"
+                v-if="textReviews.length > visibleCount"
                 variant="secondary"
                 class="reviews__more"
                 @click="visibleCount += PAGE_SIZE"
-              >Show more reviews ({{ reviews.length - visibleCount }} more)</BaseButton>
+              >Show more reviews ({{ textReviews.length - visibleCount }} more)</BaseButton>
             </div>
           </section>
 
@@ -462,11 +461,13 @@ const statusModel = computed({
           <RateReviewPanel
             :movie="movie"
             :subtitle="movieSubtitle"
-            :review="ownReview"
+            :review="ownEntry"
             :busy="saving"
             @submit="handleSubmitReview"
+            @remove="handleRemoveRating"
           />
           <ReportPanel
+            v-if="reportTarget"
             :key="reportKey"
             :target="reportTarget"
             :busy="reporting"
@@ -558,7 +559,7 @@ const statusModel = computed({
 /* Quick Access */
 .quick { margin-top: var(--space-8); scroll-margin-top: calc(var(--navbar-height) + var(--space-4)); }
 .quick__title { font-size: var(--text-xl); margin-bottom: var(--space-4); }
-.quick__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); align-items: start; }
+.quick__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-6); align-items: start; }
 
 /* Where to Watch */
 .watch__group { margin-top: var(--space-4); }
