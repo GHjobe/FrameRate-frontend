@@ -1,47 +1,58 @@
-import { delay } from './client'
-import { reviews } from '@/mocks/reviews'
+import { http } from './client'
 
-let nextId = Math.max(0, ...reviews.map((r) => r.id)) + 1
+// Backend item: {id, rating_id, tmdb_id, user_id, username, score, body, contains_spoiler,
+//                helpful_count, not_helpful_count, user_vote, created_at, ...}
+// `id` is null for someone who only rated and wrote no text.
+// Page item:     {id, ratingId, movieId, userId, username, avatar, rating, text, spoiler,
+//                 helpful, myVote, createdAt}
+// `myVote` is true when the signed-in user marked it helpful, otherwise null (or false).
+const toReview = (r) => ({
+  id: r.id,
+  ratingId: r.rating_id,
+  movieId: r.tmdb_id,
+  userId: r.user_id,
+  username: r.username,
+  avatar: '',
+  rating: r.score,
+  text: r.body ?? '',
+  spoiler: Boolean(r.contains_spoiler),
+  helpful: r.helpful_count ?? 0,
+  myVote: r.user_vote ?? null,
+  createdAt: r.created_at,
+})
 
-// Return copies so pages never hold references into the mock array.
-const copy = (r) => ({ ...r, helpedBy: [...r.helpedBy] })
-const today = () => new Date().toISOString().slice(0, 10)
+// Everything people said about a movie: text reviews first (best first), then ratings with no text.
+export const getReviews = async (movieId) => (await http.get(`/movies/${Number(movieId)}/reviews`)).data.map(toReview)
 
-export const getReviews = (movieId) =>
-  delay(reviews.filter((r) => r.movieId === Number(movieId)).map(copy))
-
-export const addReview = ({ movieId, username, rating, text = '', spoiler = false }) => {
-  if (!rating || rating < 1 || rating > 5) return Promise.reject(new Error('Please choose a star rating.'))
-  if (reviews.some((r) => r.movieId === movieId && r.username === username)) {
-    return Promise.reject(new Error('You already reviewed this movie.'))
-  }
-  const review = { id: nextId++, movieId, username, avatar: '', rating, text: text.trim(), spoiler, helpful: 0, helpedBy: [], createdAt: today() }
-  reviews.push(review)
-  return delay(copy(review))
+// The star rating. This also updates the movie's score.
+export const saveRating = async (movieId, score) => {
+  await http.put(`/movies/${Number(movieId)}/rating`, { score })
+  return true
 }
 
-export const updateReview = (id, { rating, text, spoiler }) => {
-  const review = reviews.find((r) => r.id === id)
-  if (!review) return Promise.reject(new Error('Review not found.'))
-  if (rating !== undefined) review.rating = rating
-  if (text !== undefined) review.text = text.trim()
-  if (spoiler !== undefined) review.spoiler = spoiler
-  return delay(copy(review))
+// Removes the rating and the review text that belongs to it.
+export const removeRating = async (movieId) => {
+  await http.delete(`/movies/${Number(movieId)}/rating`)
+  return true
 }
 
-export const deleteReview = (id) => {
-  const i = reviews.findIndex((r) => r.id === id)
-  if (i !== -1) reviews.splice(i, 1)
-  return delay(true)
+// The backend wants the movie rated first, so call saveRating() before addReview().
+export const addReview = async ({ movieId, text, spoiler = false }) =>
+  toReview((await http.post(`/movies/${Number(movieId)}/reviews`, { body: text, contains_spoiler: spoiler })).data)
+
+export const updateReview = async (id, { text, spoiler }) =>
+  toReview((await http.put(`/reviews/${id}`, { body: text, contains_spoiler: spoiler })).data)
+
+export const deleteReview = async (id) => {
+  await http.delete(`/reviews/${id}`)
+  return true
 }
 
-// Adds or removes the user's helpful vote.
-export const toggleHelpful = (id, username) => {
-  const review = reviews.find((r) => r.id === id)
-  if (!review) return Promise.reject(new Error('Review not found.'))
-  const i = review.helpedBy.indexOf(username)
-  if (i === -1) review.helpedBy.push(username)
-  else review.helpedBy.splice(i, 1)
-  review.helpful = Math.max(0, review.helpful + (i === -1 ? 1 : -1))
-  return delay(copy(review))
+// Marks the review helpful, or takes the vote back when it was already marked.
+export const toggleHelpful = async (review) => {
+  const { data } =
+    review.myVote === true
+      ? await http.delete(`/reviews/${review.id}/vote`)
+      : await http.post(`/reviews/${review.id}/vote`, { is_helpful: true })
+  return toReview(data)
 }

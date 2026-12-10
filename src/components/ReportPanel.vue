@@ -2,12 +2,12 @@
 import { reactive, ref, watch } from 'vue'
 import BaseButton from './BaseButton.vue'
 import BaseTextarea from './BaseTextarea.vue'
+import { REPORT_REASONS as REASONS } from '@/api/reports'
 
 const MAX_DETAILS = 500
-const REASONS = ['Incorrect information', 'Inappropriate content', 'Spam', 'Copyright issue', 'Other']
 
 const props = defineProps({
-  // What is being reported: { type: 'movie' | 'review', id, label }
+  // What is being reported: { type: 'review', id, label }
   target: { type: Object, required: true },
   busy: Boolean,
 })
@@ -48,9 +48,9 @@ const submit = () => {
 
     <fieldset class="report__reasons">
       <legend class="report__legend">Reason</legend>
-      <label v-for="r in REASONS" :key="r" class="report__option">
-        <input v-model="reason" type="radio" name="report-reason" :value="r" />
-        <span>{{ r }}</span>
+      <label v-for="r in REASONS" :key="r.value" class="report__option">
+        <input v-model="reason" type="radio" name="report-reason" :value="r.value" />
+        <span>{{ r.label }}</span>
       </label>
       <p v-if="errors.reason" class="report__error" role="alert">{{ errors.reason }}</p>
     </fieldset>
