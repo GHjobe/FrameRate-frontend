@@ -106,14 +106,14 @@ function toggleIn(list, value) {
 }
 
 
-function savePreferences() {
+async function savePreferences() {
   if (!draft.genres.length) {
     toast.show('Pick at least 1 genre.', 'error')
     return
   }
   saving.value = true
   try {
-    prefs.save({
+    await prefs.save({
       genres: [...draft.genres],
       providers: [...draft.providers],
       region: draft.region,
@@ -121,6 +121,8 @@ function savePreferences() {
       blurSpoilers: draft.blurSpoilers,
     })
     toast.show('Preferences saved')
+  } catch (e) {
+    toast.show(e?.message || 'Could not save your preferences', 'error')
   } finally {
     saving.value = false
   }

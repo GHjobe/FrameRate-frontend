@@ -2,7 +2,6 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { usePreferencesStore } from '@/stores/preferences'
 import { useToastStore } from '@/stores/toast'
 import { login, register } from '@/api/auth'
 import { getPasswordStrength } from '@/utils/passwordStrength'
@@ -13,7 +12,6 @@ import BaseCheckbox from '@/components/BaseCheckbox.vue'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const prefs = usePreferencesStore()
 const toast = useToastStore()
 
 // view: 'login' | 'register' | 'blocked' | 'verify'
@@ -65,7 +63,7 @@ async function submitLogin() {
     auth.setUser(user)
     toast.show(`Welcome back, ${user.username}!`)
     // First login of a new account: set preferences first
-    router.push(user.isNew && !prefs.completed ? '/onboarding' : '/')
+    router.push(user.isNew ? '/onboarding' : '/')
   } catch (e) {
     errors.password = e.message
   } finally {

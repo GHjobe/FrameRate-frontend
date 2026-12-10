@@ -123,3 +123,37 @@ export function getLanguages() {
     return FALLBACK_LANGUAGES
   }
 }
+
+// ---- country name <-> code ----------------------------------------------------------
+// The app keeps the region as its English name ('Philippines'); the backend stores the 2-letter code ('PH').
+const FALLBACK_CODES = {
+  Philippines: 'PH', 'United States': 'US', 'United Kingdom': 'GB', Canada: 'CA',
+  Australia: 'AU', Japan: 'JP', 'South Korea': 'KR',
+}
+
+let codesByName = null
+
+/** 'Philippines' -> 'PH'. Unknown names give 'PH'. */
+export function countryNameToCode(name) {
+  if (!codesByName) {
+    codesByName = new Map(Object.entries(FALLBACK_CODES))
+    try {
+      const english = displayNames('en', 'region')
+      for (const code of REGION_CODES) codesByName.set(english.of(code), code)
+    } catch {
+      // keep the short fallback list
+    }
+  }
+  return codesByName.get(name) ?? 'PH'
+}
+
+/** 'PH' -> 'Philippines'. Unknown codes come back unchanged. */
+export function countryCodeToName(code) {
+  try {
+    const name = displayNames('en', 'region').of(code)
+    if (name && name.toLowerCase() !== String(code).toLowerCase()) return name
+  } catch {
+    // fall through to the fallback list
+  }
+  return Object.keys(FALLBACK_CODES).find((n) => FALLBACK_CODES[n] === code) ?? code
+}

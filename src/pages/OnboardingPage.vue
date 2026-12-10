@@ -73,13 +73,14 @@ const atLimit = computed(() => genres.value.length >= MAX_GENRES)
 // built-in list + everything users added before (shared by everyone)
 const allGenres = computed(() => {
   const base = genreOptions.value
-  const extra = catalog.extraGenres.filter((g) => !base.some((b) => b.toLowerCase() === g.toLowerCase()))
+  // also the user's own saved picks, so a custom genre added on another device is not lost
+  const extra = [...catalog.extraGenres, ...prefs.genres].filter((g) => !base.some((b) => b.toLowerCase() === g.toLowerCase()))
   return [...base, ...extra]
 })
 
 const allProviders = computed(() => {
   const base = providerOptions.value
-  const extra = catalog.extraProviders.filter((p) => !base.some((b) => b.toLowerCase() === p.toLowerCase()))
+  const extra = [...catalog.extraProviders, ...prefs.providers].filter((p) => !base.some((b) => b.toLowerCase() === p.toLowerCase()))
   return [...base, ...extra]
 })
 
@@ -157,26 +158,44 @@ function addCustomProvider() {
 }
 
 /* ---------- Actions ---------- */
-function finish() {
+const saving = ref(false)
+
+async function finish() {
   if (genres.value.length < 1) {
     error.value = t('onboarding.pickAtLeastOne')
     return
   }
-  prefs.save({
-    genres: genres.value,
-    providers: providers.value,
-    region: region.value,
-    language: language.value,
-    blurSpoilers: blurSpoilers.value,
-  })
+  saving.value = true
+  try {
+    await prefs.save({
+      genres: genres.value,
+      providers: providers.value,
+      region: region.value,
+      language: language.value,
+      blurSpoilers: blurSpoilers.value,
+    })
+  } catch (e) {
+    toast.show(e?.message || 'Could not save your preferences. Please try again.', 'error')
+    return
+  } finally {
+    saving.value = false
+  }
   // apply the picked language to the app now, and remember it for this user
   locale.setLanguage(language.value, auth.user?.username)
   toast.show(t('onboarding.saved'))
   router.push('/')
 }
 
-function skip() {
-  prefs.skip()
+async function skip() {
+  saving.value = true
+  try {
+    await prefs.skip()
+  } catch (e) {
+    toast.show(e?.message || 'Could not save your preferences. Please try again.', 'error')
+    return
+  } finally {
+    saving.value = false
+  }
   router.push('/')
 }
 
@@ -310,8 +329,8 @@ const brandColor = {
     </section>
 
     <div class="actions">
-      <BaseButton variant="text" @click="skip">{{ t('onboarding.skip') }}</BaseButton>
-      <BaseButton @click="finish">{{ t('onboarding.finish') }}</BaseButton>
+      <BaseButton variant="text" :disabled="saving" @click="skip">{{ t('onboarding.skip') }}</BaseButton>
+      <BaseButton :disabled="saving" @click="finish">{{ t('onboarding.finish') }}</BaseButton>
     </div>
   </main>
 </template>
