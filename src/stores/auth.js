@@ -32,6 +32,19 @@ export const useAuthStore = defineStore('auth', {
       // Returns the promise for the saved preferences, so restore() can wait for them.
       return usePreferencesStore().loadForUser(this.user.username)
     },
+    // The email was verified (on the Verify page), so rating and reviewing are allowed now.
+    markVerified() {
+      if (this.user) this.user = { ...this.user, emailVerified: true }
+    },
+    // Ask the backend again who is logged in, for example after verifying in another browser.
+    async refresh() {
+      try {
+        const user = await getCurrentUser()
+        this.user = { ...this.user, emailVerified: user.emailVerified }
+      } catch {
+        // the session ended: nothing to refresh
+      }
+    },
     // Is there still a valid login cookie? Called once, before the router starts.
     async restore() {
       if (!localStorage.getItem(HINT)) return
