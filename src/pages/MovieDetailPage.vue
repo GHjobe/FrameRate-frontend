@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMovie, getSimilarMovies } from '@/api/movies'
+import { addFavorite, getFavoriteIds, removeFavorite } from '@/api/profile'
 import { submitReport } from '@/api/reports'
 import { getReviews, addReview, updateReview, toggleHelpful, deleteReview } from '@/api/reviews'
 import {
@@ -41,6 +42,7 @@ const reportOverride = ref(null) // set when a review is being reported; null = 
 const reportKey = ref(0) // bumped after a report is sent so the form starts fresh
 const quickAccessEl = ref(null)
 const watchlist = ref([])
+const favoriteIds = ref([])
 const activeTab = ref('overview')
 let requestId = 0
 
@@ -51,13 +53,17 @@ const refreshWatchlist = async () => {
   watchlist.value = (list ?? []).map((item) => ({ ...item }))
 }
 
+const refreshFavorites = async () => {
+  favoriteIds.value = auth.isLoggedIn ? await getFavoriteIds().catch(() => []) : []
+}
+
 async function load(id) {
   const current = ++requestId
   state.value = 'loading'
   activeTab.value = 'overview'
   reportOverride.value = null
   try {
-    const [m, sim, , revs] = await Promise.all([getMovie(id), getSimilarMovies(id), refreshWatchlist(), getReviews(id)])
+    const [m, sim, , revs] = await Promise.all([getMovie(id), getSimilarMovies(id), refreshWatchlist(), getReviews(id), refreshFavorites()])
     if (current !== requestId) return // a newer navigation took over
     movie.value = m ?? null
     similar.value = sim ?? []
@@ -228,6 +234,22 @@ async function handleSubmitReport({ reason, details }) {
   }
 }
 
+const isFavorite = computed(() => favoriteIds.value.includes(movie.value?.id))
+
+async function toggleFavorite() {
+  if (!requireLogin('save favorites')) return
+  const id = movie.value.id
+  const adding = !isFavorite.value
+  try {
+    if (adding) await addFavorite(id)
+    else await removeFavorite(id)
+    await refreshFavorites()
+    toast.show(adding ? 'Added to your favorites' : 'Removed from your favorites')
+  } catch (e) {
+    toast.show(e?.message || 'Could not update your favorites', 'error')
+  }
+}
+
 const watchlistItem = computed(() => watchlist.value.find((w) => w.movieId === movie.value?.id) ?? null)
 
 const statusOptions = computed(() => {
@@ -360,6 +382,9 @@ const statusModel = computed({
               <BaseDropdown v-if="watchlistItem" v-model="statusModel" :options="statusOptions" />
               <BaseButton v-else variant="secondary" @click="handleAdd(movie)">+ Add to Watchlist</BaseButton>
 
+              <BaseButton variant="secondary" :aria-pressed="isFavorite" @click="toggleFavorite">
+                {{ isFavorite ? '♥ Favorited' : '♡ Add to Favorites' }}
+              </BaseButton>
               <BaseButton variant="danger" @click="onReport">Report</BaseButton>
             </div>
           </section>
