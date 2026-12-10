@@ -52,7 +52,7 @@ async function addToWatchlist(movie) {
 
 onMounted(async () => {
   const [f, g, t, p, r] = await Promise.all([
-    getFeatured(), getGenres(), getTopRated(), getPopular(), getRecommended(),
+    getFeatured(), getGenres(), getTopRated(), getPopular(), getRecommended(auth.isLoggedIn),
   ])
   featured.value = f
   genres.value = g
