@@ -33,3 +33,12 @@ export const removeFromWatchlist = async (movieId) => {
 
 export const addToWatchlist = async (movieId, status = 'plan') =>
   toItem((await http.put(`/watchlist/${movieId}`, { status: toBackend(status) })).data)
+
+// For the "+" buttons on cards. Adding a movie that is already on the list would reset its status
+// to Plan to Watch, so check first. Returns true when the movie was added, false when it was already there.
+export const addToWatchlistIfMissing = async (movieId) => {
+  const list = await getWatchlist()
+  if (list.some((item) => item.movieId === Number(movieId))) return false
+  await addToWatchlist(movieId)
+  return true
+}
