@@ -1,6 +1,4 @@
-import { delay, http } from './client'
-import { reports } from '@/mocks/reports'
-import { reviews } from '@/mocks/reviews'
+import { http } from './client'
 
 // Report a review. `reason` is one of REPORT_REASONS' values; `details` is optional text.
 // The backend only has reports for reviews, and one report per person per review (409 CONFLICT).
@@ -17,32 +15,35 @@ export const submitReport = async ({ reviewId, reason, details = '' }) => {
   return (await http.post(`/reviews/${reviewId}/report`, body)).data
 }
 
-// For the Moderation page. Reported reviews are joined in, so the page gets
-// `excerpt` (the review text) and `reviewAuthor` from the real review.
-export const getReports = () =>
-  delay(
-    reports.map((r) => {
-      const review = r.type === 'review' ? reviews.find((x) => x.id === r.targetId) : null
-      return { ...r, excerpt: review?.text ?? r.excerpt, reviewAuthor: review?.username ?? r.reviewAuthor }
-    }),
-  )
+// ---- Moderation page ----
+// The backend sends {id, status, reason, details, createdAt, reportCount, review: {id, body, isHidden},
+// author: {id, username, accountAgeDays}, reporter: {id, username}}.
+// The queue uses {id, type, targetId, reason, details, reporter, status, createdAt, excerpt, reviewAuthor}.
+const reasonLabel = (code) => REPORT_REASONS.find((r) => r.value === code)?.label ?? code
 
-// What each moderator action does to the report's status.
-const ACTION_STATUS = { dismiss: 'dismissed', hide: 'hidden', suspend: 'suspended' }
-export const REPORT_ACTIONS = Object.keys(ACTION_STATUS)
+const toReport = (r) => ({
+  id: r.id,
+  type: 'review',
+  targetId: r.review?.id ?? null,
+  reason: reasonLabel(r.reason),
+  details: r.details ?? '',
+  reporter: r.reporter?.username ?? 'unknown',
+  status: r.status, // open | dismissed | actioned
+  createdAt: r.createdAt,
+  excerpt: r.review?.body ?? '',
+  reviewAuthor: r.author?.username ?? '',
+  reportCount: r.reportCount,
+})
 
-// action: 'dismiss' | 'hide' | 'suspend'; a note is always required.
-// For now this only records the decision on the report. Hiding the review and
-// suspending the user will be connected to the reviews and users data later.
-export const resolveReport = (id, { action, note }) => {
-  const report = reports.find((r) => r.id === id)
-  if (!report) return Promise.reject(new Error('Report not found.'))
-  if (report.status !== 'open') return Promise.reject(new Error('This report was already resolved.'))
-  if (!ACTION_STATUS[action]) return Promise.reject(new Error('Unknown action.'))
-  if (!note || !note.trim()) return Promise.reject(new Error('Please add a note.'))
-  report.status = ACTION_STATUS[action]
-  report.resolution = action
-  report.note = note.trim()
-  report.resolvedAt = new Date().toISOString()
-  return delay({ ...report })
+// Reports that still need a decision, newest first.
+export const getReports = async () => (await http.get('/mod/reports', { params: { status: 'open' } })).data.reports.map(toReport)
+
+// What a moderator can do to a report. A note is always required.
+export const REPORT_ACTIONS = ['dismiss', 'hide', 'suspend']
+
+// action: 'dismiss' | 'hide' (hides the review) | 'suspend' (suspends the review's author).
+// Resolves to {id, status, action}. hide and suspend also settle every other open report on that review.
+export const resolveReport = async (id, { action, note }) => {
+  const { data } = await http.post(`/mod/reports/${id}/action`, { action, note: note.trim() })
+  return data
 }
