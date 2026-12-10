@@ -8,7 +8,7 @@ const props = defineProps({
 })
 defineEmits(['add'])
 
-const meta = computed(() => [props.entry.movie.year, ...props.entry.movie.genres].join(' · '))
+const meta = computed(() => [props.entry.movie.year, ...props.entry.movie.genres].filter(Boolean).join(' · '))
 const who = (m) => (m.isYou ? 'You' : m.username)
 </script>
 
@@ -17,7 +17,7 @@ const who = (m) => (m.isYou ? 'You' : m.username)
     <span class="row__rank">{{ entry.rank }}</span>
 
     <RouterLink :to="`/movie/${entry.movie.id}`" class="row__poster">
-      <img :src="entry.movie.poster" :alt="`${entry.movie.title} poster`" loading="lazy" />
+      <img v-if="entry.movie.poster" :src="entry.movie.poster" :alt="`${entry.movie.title} poster`" loading="lazy" />
     </RouterLink>
 
     <div class="row__body">
@@ -25,7 +25,7 @@ const who = (m) => (m.isYou ? 'You' : m.username)
         <RouterLink :to="`/movie/${entry.movie.id}`">{{ entry.movie.title }}</RouterLink>
       </h3>
       <p class="row__meta">{{ meta }}</p>
-      <p class="row__synopsis">{{ entry.movie.synopsis }}</p>
+      <p v-if="entry.movie.synopsis" class="row__synopsis">{{ entry.movie.synopsis }}</p>
     </div>
 
     <ul class="row__members" aria-label="Match for each member">

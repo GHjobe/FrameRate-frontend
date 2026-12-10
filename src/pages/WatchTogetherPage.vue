@@ -29,12 +29,8 @@ const addError = ref('')
 const adding = ref(false)
 
 async function fetchAll() {
-  const username = auth.user.username
-  const [party, compat, recs] = await Promise.all([
-    getParty(username),
-    getCompatibility(username),
-    getRecommendations(username),
-  ])
+  const me = auth.user
+  const [party, compat, recs] = await Promise.all([getParty(me), getCompatibility(me), getRecommendations(me)])
   members.value = party
   compatibility.value = compat
   recommendations.value = recs
@@ -63,7 +59,7 @@ async function handleAddFriend(name) {
   adding.value = true
   addError.value = ''
   try {
-    const friend = await addFriend(name)
+    const friend = await addFriend(name, auth.user)
     // A new member changes the compatibility and the ranking, so reload them.
     await fetchAll()
     addOpen.value = false
@@ -77,11 +73,11 @@ async function handleAddFriend(name) {
 
 async function handleQueue(movie) {
   try {
-    await addToGroupQueue(movie.id)
-    recommendations.value = await getRecommendations(auth.user.username)
+    await addToGroupQueue(movie.id, auth.user)
+    recommendations.value = await getRecommendations(auth.user)
     toast.show(`${movie.title} added to the group queue`)
-  } catch {
-    toast.show('Could not add to the group queue', 'error')
+  } catch (e) {
+    toast.show(e?.message || 'Could not add to the group queue', 'error')
   }
 }
 
