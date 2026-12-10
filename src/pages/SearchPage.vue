@@ -3,6 +3,7 @@ import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import { addToWatchlistIfMissing } from '@/api/watchlist'
 import { getPopular, searchMovies } from '@/api/movies'
 import MovieCard from '@/components/MovieCard.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
@@ -53,12 +54,17 @@ function clearQuery() {
   query.value = ''
 }
 
-function addToWatchlist(movie) {
+async function addToWatchlist(movie) {
   if (!auth.isLoggedIn) {
     router.push({ name: 'login' })
     return
   }
-  toast.show(`Added “${movie.title}” to your watchlist`)
+  try {
+    const added = await addToWatchlistIfMissing(movie.id)
+    toast.show(added ? `Added “${movie.title}” to your watchlist` : `“${movie.title}” is already in your watchlist`)
+  } catch (e) {
+    toast.show(e?.message || 'Could not update your watchlist', 'error')
+  }
 }
 
 onMounted(async () => {

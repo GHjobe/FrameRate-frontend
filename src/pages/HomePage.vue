@@ -3,6 +3,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import { addToWatchlistIfMissing } from '@/api/watchlist'
 import { getFeatured, getGenres, getTopRated, getPopular, getRecommended } from '@/api/movies'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseChip from '@/components/BaseChip.vue'
@@ -36,12 +37,17 @@ function restart() {
 const genreScroller = ref(null)
 const scrollGenres = () => genreScroller.value?.scrollBy({ left: 300, behavior: 'smooth' })
 
-function addToWatchlist(movie) {
+async function addToWatchlist(movie) {
   if (!auth.isLoggedIn) {
     router.push({ name: 'login' })
     return
   }
-  toast.show(`Added “${movie.title}” to your watchlist`)
+  try {
+    const added = await addToWatchlistIfMissing(movie.id)
+    toast.show(added ? `Added “${movie.title}” to your watchlist` : `“${movie.title}” is already in your watchlist`)
+  } catch (e) {
+    toast.show(e?.message || 'Could not update your watchlist', 'error')
+  }
 }
 
 onMounted(async () => {
