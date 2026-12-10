@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { getForYou } from '@/api/movies'
 import { getWatchlist, addToWatchlist } from '@/api/watchlist'
 import { useAuthStore } from '@/stores/auth'
@@ -8,25 +9,29 @@ import BaseButton from '@/components/BaseButton.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 
 const auth = useAuthStore()
+const router = useRouter()
 const toast = useToastStore()
 
-const state = ref('loading') // loading | ready | error
+const state = ref('loading') // loading | ready | error | loggedOut
 const movies = ref([])
 const watchlist = ref([])
 
 const featured = computed(() => movies.value.slice(0, 2))
 const gridMovies = computed(() => movies.value.slice(2))
 const inWatchlist = (m) => watchlist.value.some((w) => w.movieId === m.id)
-const meta = (m) => `${m.year} • ${m.genres.join(', ')}`
+const meta = (m) => [m.year, m.genres.join(', ')].filter(Boolean).join(' • ')
 const rank = (i) => String(i + 1).padStart(2, '0')
 
-// Copy items so Vue sees changes made to the mock array by the API layer.
 const refreshWatchlist = async () => {
   const list = auth.isLoggedIn ? await getWatchlist() : []
   watchlist.value = (list ?? []).map((item) => ({ ...item }))
 }
 
 async function load() {
+  if (!auth.isLoggedIn) {
+    state.value = 'loggedOut'
+    return
+  }
   state.value = 'loading'
   try {
     const [recs] = await Promise.all([getForYou(), refreshWatchlist()])
@@ -55,7 +60,8 @@ async function handleAdd(movie) {
   }
 }
 
-onMounted(load)
+// Runs on page load, and again if the user logs in or out.
+watch(() => auth.isLoggedIn, load, { immediate: true })
 </script>
 
 <template>
@@ -74,12 +80,17 @@ onMounted(load)
       </div>
     </template>
 
+    <div v-else-if="state === 'loggedOut'" class="for-you__status">
+      <p>Log in to see recommendations picked for you.</p>
+      <BaseButton @click="router.push({ name: 'login' })">Log in</BaseButton>
+    </div>
+
     <div v-else-if="state === 'error'" class="for-you__status">
       <p>Could not load your recommendations.</p>
       <BaseButton @click="load">Try again</BaseButton>
     </div>
 
-    <p v-else-if="!movies.length" class="for-you__status">No recommendations yet.</p>
+    <p v-else-if="!movies.length" class="for-you__status">No recommendations yet. Rate a few movies and check back.</p>
 
     <template v-else>
       <section class="for-you__featured" aria-label="Top picks">
@@ -93,7 +104,7 @@ onMounted(load)
               <RouterLink :to="`/movie/${m.id}`">{{ m.title }}</RouterLink>
             </h2>
             <p class="rec__meta">{{ meta(m) }}</p>
-            <p class="rec__match">★ {{ m.match }}% Match</p>
+            <p v-if="m.match !== null" class="rec__match">★ {{ m.match }}% Match</p>
             <BaseButton class="rec__add" variant="secondary" :disabled="inWatchlist(m)" @click="handleAdd(m)">
               {{ inWatchlist(m) ? 'In watchlist' : '+ Add to watchlist' }}
             </BaseButton>
@@ -113,7 +124,7 @@ onMounted(load)
               <RouterLink :to="`/movie/${m.id}`">{{ m.title }}</RouterLink>
             </h3>
             <p class="rec__meta">{{ meta(m) }}</p>
-            <p class="rec__match">★ {{ m.match }}% Match</p>
+            <p v-if="m.match !== null" class="rec__match">★ {{ m.match }}% Match</p>
             <BaseButton class="rec__add" variant="secondary" :disabled="inWatchlist(m)" @click="handleAdd(m)">
               {{ inWatchlist(m) ? 'In watchlist' : '+ Add to watchlist' }}
             </BaseButton>

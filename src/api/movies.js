@@ -1,6 +1,5 @@
-import { http, delay } from './client'
-import { forYou } from '@/mocks/forYou'
-import { movies as mockMovies } from '@/mocks/movies'
+import { http } from './client'
+import { posterUrl } from '@/utils/images'
 
 // Movies from the backend arrive in the shape the pages use: {id, title, year, runtime, synopsis,
 // poster, backdrop, genres, score, ratings}. Lists come as {results, page, totalPages, ...}.
@@ -32,8 +31,44 @@ export const getTopRated = async () => {
   return (await http.get('/movies/discover', { params: { sort: 'top_rated' } })).data.results
 }
 
-// TODO: replaced by GET /api/recommendations in the next step. Popular movies for now.
-export const getRecommended = async () => (await getPopular()).slice(0, 5)
+// GET /api/recommendations sends {items: [{tmdb_id, title, year, genres, poster_path, predicted_score, reason}]}.
+// predicted_score is a star rating from 1 to 5 (or null). reason is a code, shown here as a sentence.
+const REASONS = {
+  collaborative: 'Because people with similar taste liked it',
+  genre_match: 'Matches the genres you like',
+  popular: 'Popular with the FrameRate community',
+}
+
+const toRecommendation = (r) => ({
+  id: r.tmdb_id,
+  title: r.title,
+  year: r.year,
+  genres: r.genres ?? [],
+  poster: posterUrl(r.poster_path),
+  synopsis: '',
+  match: typeof r.predicted_score === 'number' ? Math.round(r.predicted_score * 20) : null, // 4.5 stars = 90%
+  reason: REASONS[r.reason] ?? 'Picked for you',
+})
+
+// Personal picks, best match first. Needs a login.
+export const getForYou = async (limit = 10) => {
+  const { data } = await http.get('/recommendations', { params: { limit } })
+  return data.items.map(toRecommendation)
+}
+
+// The "Recommended for You" row on Home. Personal picks when logged in, otherwise (or when there are
+// none yet) the popular movies.
+export const getRecommended = async (loggedIn = false) => {
+  if (loggedIn) {
+    try {
+      const picks = await getForYou(5)
+      if (picks.length) return picks
+    } catch {
+      // fall through to popular
+    }
+  }
+  return (await getPopular()).slice(0, 5)
+}
 
 export const searchMovies = async (query) => {
   const q = query.trim()
@@ -66,16 +101,3 @@ export const getMovie = async (id) => {
     throw e
   }
 }
-
-// ---- still mock data (replaced in the next steps) ----
-// Movies for the For You page, each with `match` (percent) and `reason`, best match first.
-export const getForYou = () =>
-  delay(
-    forYou
-      .map((r) => {
-        const movie = mockMovies.find((m) => m.id === r.movieId)
-        return movie ? { ...movie, match: r.match, reason: r.reason } : null
-      })
-      .filter(Boolean)
-      .sort((a, b) => b.match - a.match),
-  )
