@@ -1,20 +1,22 @@
-import { getMovies } from '@/api/movies'
-import { profileMock } from '@/mocks/profile'
+import { http } from './client'
 
-
-const delay = (ms = 250) => new Promise((resolve) => setTimeout(resolve, ms))
-
+// GET /api/users/me/profile sends {username, joined, counts, favorites, ratings, reviews}.
+//   favorites: [movie]   ratings: [{movie, score, date}]   reviews: [{movie, text, date}]
+// That is already the shape the Profile page uses.
 export async function getProfileActivity() {
-  await delay()
-  const movies = (await getMovies()) ?? []
-  const at = (position) => movies[position]
-  const join = (rows) => rows.map((r) => ({ ...r, movie: at(r.position) })).filter((r) => r.movie)
+  const { data } = await http.get('/users/me/profile')
+  return { joined: data.joined, favorites: data.favorites, ratings: data.ratings, reviews: data.reviews }
+}
 
+// The ids of the signed-in user's favorite movies (the movie page uses it to fill the heart).
+export const getFavoriteIds = async () => (await getProfileActivity()).favorites.map((m) => m.id)
 
-  return {
-    joined: profileMock.joined,
-    favorites: profileMock.favoritePositions.map(at).filter(Boolean),
-    ratings: join(profileMock.ratings),
-    reviews: join(profileMock.reviews),
-  }
+export const addFavorite = async (movieId) => {
+  await http.post(`/favorites/${Number(movieId)}`)
+  return true
+}
+
+export const removeFavorite = async (movieId) => {
+  await http.delete(`/favorites/${Number(movieId)}`)
+  return true
 }
