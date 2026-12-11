@@ -1,8 +1,5 @@
 import axios from 'axios'
 
-// Still used by the mock API files while they return fake data.
-export const delay = (value, ms = 300) => new Promise((resolve) => setTimeout(() => resolve(value), ms))
-
 // Every real call goes through this. withCredentials keeps the login cookie.
 export const http = axios.create({ baseURL: '/api', withCredentials: true })
 
