@@ -80,7 +80,7 @@ function goToWatched() {
 
 const labelFor = (status) => WATCHLIST_STATUSES.find((s) => s.value === status)?.label ?? status
 
-// Saves to the mock data through the API, then updates the row. The row moves to its new tab and the counts follow.
+// Saves to the backend through the API, then updates the row. The row moves to its new tab and the counts follow.
 async function changeStatus(item, status) {
   if (status === item.status) return
   busyId.value = item.movieId

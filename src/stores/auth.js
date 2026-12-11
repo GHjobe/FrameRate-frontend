@@ -54,13 +54,6 @@ export const useAuthStore = defineStore('auth', {
         this.clearLocal()
       }
     },
-    // Demo login with no server (kept for testing the pages).
-    fakeLogin(role = 'user', username = null) {
-      this.role = role
-      this.user = { username: username || (role === 'moderator' ? 'mod_demo' : 'demo_user') }
-      useLocaleStore().loadForUser(this.user.username)
-      usePreferencesStore().loadForUser(this.user.username)
-    },
     clearLocal() {
       this.role = 'guest'
       this.user = null
