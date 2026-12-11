@@ -20,6 +20,13 @@ export const getPopular = () => {
   return popular.promise
 }
 
+// Movies of one genre, most popular first. `genre` is a name from getGenres(), like "Crime".
+// Pages start at 1. Resolves to {movies, page, totalPages}.
+export const discoverByGenre = async (genre, page = 1) => {
+  const { data } = await http.get('/movies/discover', { params: { genre, page } })
+  return { movies: data.results, page: data.page, totalPages: data.totalPages }
+}
+
 // The hero carousel: the first few popular movies that have a backdrop.
 export const getFeatured = async () => (await getPopular()).filter((m) => m.backdrop).slice(0, 3)
 

@@ -1,10 +1,10 @@
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { addToWatchlistIfMissing } from '@/api/watchlist'
-import { getPopular, searchMovies } from '@/api/movies'
+import { discoverByGenre, getPopular, searchMovies } from '@/api/movies'
 import MovieCard from '@/components/MovieCard.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 
@@ -18,8 +18,44 @@ const popular = ref([])
 const results = ref([])
 const loading = ref(true)
 
+// Browsing a genre: the Home page sends people here as /search?genre=Crime
+const genre = computed(() => String(route.query.genre || '').trim())
+const genreMovies = ref([])
+const genrePage = ref(1)
+const genreTotalPages = ref(1)
+const genreLoading = ref(false)
+const genreError = ref(false)
+
 let debounceTimer = null
 let requestId = 0
+let genreRequestId = 0
+
+// Loads the first page of the genre, or the next one when more is true.
+async function loadGenre(more = false) {
+  if (!genre.value) return
+  const id = ++genreRequestId
+  const page = more ? genrePage.value + 1 : 1
+  genreLoading.value = true
+  genreError.value = false
+  if (!more) genreMovies.value = []
+  try {
+    const data = await discoverByGenre(genre.value, page)
+    if (id !== genreRequestId) return // another genre was picked meanwhile
+    genreMovies.value = more ? [...genreMovies.value, ...data.movies] : data.movies
+    genrePage.value = data.page
+    genreTotalPages.value = data.totalPages
+  } catch {
+    if (id === genreRequestId) genreError.value = true
+  } finally {
+    if (id === genreRequestId) genreLoading.value = false
+  }
+}
+
+// A different genre in the URL (or none) loads that genre.
+watch(genre, async (value) => {
+  if (value) return loadGenre()
+  if (!popular.value.length) popular.value = await getPopular() // the genre was cleared: show the popular list again
+})
 
 async function runSearch() {
   const q = query.value.trim()
@@ -68,6 +104,11 @@ async function addToWatchlist(movie) {
 }
 
 onMounted(async () => {
+  if (genre.value && !query.value.trim()) {
+    loading.value = false
+    loadGenre()
+    return
+  }
   popular.value = await getPopular()
   if (query.value.trim()) await runSearch()
   else loading.value = false
@@ -106,6 +147,32 @@ onBeforeUnmount(() => clearTimeout(debounceTimer))
         <MovieCard v-for="m in results" :key="m.id" :movie="m" @add="addToWatchlist" />
       </div>
       <p v-else class="empty">No movies found. Try a different title.</p>
+    </section>
+
+    <!-- One genre, from Browse by Genre on the Home page -->
+    <section v-else-if="genre" class="block">
+      <h2 class="block__title">
+        {{ genre }} movies
+        <button type="button" class="block__clear" @click="router.push({ name: 'search' })">Clear</button>
+      </h2>
+      <div v-if="genreLoading && !genreMovies.length" class="grid">
+        <SkeletonLoader v-for="n in 5" :key="n" width="180px" height="320px" />
+      </div>
+      <p v-else-if="genreError" class="empty">
+        We couldn’t load {{ genre }} movies.
+        <button type="button" class="block__clear" @click="loadGenre()">Try again</button>
+      </p>
+      <p v-else-if="!genreMovies.length" class="empty">No {{ genre }} movies found.</p>
+      <template v-else>
+        <div class="grid">
+          <MovieCard v-for="m in genreMovies" :key="m.id" :movie="m" @add="addToWatchlist" />
+        </div>
+        <div v-if="genrePage < genreTotalPages" class="more">
+          <button type="button" class="more__btn" :disabled="genreLoading" @click="loadGenre(true)">
+            {{ genreLoading ? 'Loading…' : 'Show more' }}
+          </button>
+        </div>
+      </template>
     </section>
 
     <!-- Popular searches -->
@@ -161,4 +228,12 @@ onBeforeUnmount(() => clearTimeout(debounceTimer))
 .block__count { color: var(--color-text-muted); font-weight: 400; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, 180px); gap: var(--space-6) var(--space-4); }
 .empty { color: var(--color-text-muted); padding: var(--space-8) 0; text-align: center; }
+.block__clear { background: none; color: var(--color-primary); font-size: var(--text-sm); font-weight: 600; margin-left: var(--space-3); }
+.block__clear:hover { text-decoration: underline; }
+.more { display: flex; justify-content: center; margin-top: var(--space-6); }
+.more__btn {
+  padding: var(--space-2) var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-surface); color: var(--color-text); font-weight: 600;
+}
+.more__btn:hover:not(:disabled) { background: var(--color-surface-hover); }
 </style>
