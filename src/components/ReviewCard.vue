@@ -16,12 +16,6 @@ const revealed = ref(false)
 const expanded = ref(false)
 const isClamped = ref(false)
 const textEl = ref(null)
-const confirmingDelete = ref(false)
-
-const confirmDelete = () => {
-  confirmingDelete.value = false
-  emit('delete', props.review)
-}
 
 // Spoiler reviews stay blurred until the reader clicks Reveal.
 // Your own review is never blurred.
@@ -87,7 +81,7 @@ const timeAgo = computed(() => {
     >{{ expanded ? 'Show less' : 'Show more' }}</BaseButton>
 
     <footer class="review__actions">
-      <!-- Your own review: Edit / Delete (with inline confirmation) -->
+      <!-- Your own review: Edit / Delete (the page opens a popup for each) -->
       <template v-if="own">
         <span class="review__stat">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -96,15 +90,8 @@ const timeAgo = computed(() => {
           Helpful ({{ review.helpful }})
         </span>
 
-        <template v-if="!confirmingDelete">
-          <BaseButton variant="text" class="review__action" @click="emit('edit', review)">Edit</BaseButton>
-          <BaseButton variant="text" class="review__action review__action--danger" @click="confirmingDelete = true">Delete</BaseButton>
-        </template>
-        <template v-else>
-          <span class="review__confirm">Delete this review?</span>
-          <BaseButton variant="danger" @click="confirmDelete">Yes, delete</BaseButton>
-          <BaseButton variant="text" @click="confirmingDelete = false">Cancel</BaseButton>
-        </template>
+        <BaseButton variant="text" class="review__action" @click="emit('edit', review)">Edit</BaseButton>
+        <BaseButton variant="text" class="review__action review__action--danger" @click="emit('delete', review)">Delete</BaseButton>
       </template>
 
       <!-- Someone else's review: Helpful / Report -->
