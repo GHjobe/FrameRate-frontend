@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { nextTick, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -34,8 +34,17 @@ function restart() {
   }, 6000)
 }
 
+// The genre row scrolls sideways. Each arrow is greyed out when there is nothing more in that direction.
 const genreScroller = ref(null)
-const scrollGenres = () => genreScroller.value?.scrollBy({ left: 300, behavior: 'smooth' })
+const canScrollLeft = ref(false)
+const canScrollRight = ref(false)
+const scrollGenres = (direction) => genreScroller.value?.scrollBy({ left: direction * 300, behavior: 'smooth' })
+function updateGenreArrows() {
+  const el = genreScroller.value
+  if (!el) return
+  canScrollLeft.value = el.scrollLeft > 2
+  canScrollRight.value = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
+}
 
 async function addToWatchlist(movie) {
   if (!auth.isLoggedIn) {
@@ -51,6 +60,7 @@ async function addToWatchlist(movie) {
 }
 
 onMounted(async () => {
+  window.addEventListener('resize', updateGenreArrows)
   const [f, g, t, p, r] = await Promise.all([
     getFeatured(), getGenres(), getTopRated(), getPopular(), getRecommended(auth.isLoggedIn),
   ])
@@ -60,9 +70,13 @@ onMounted(async () => {
   popular.value = p
   recommended.value = r
   loading.value = false
+  nextTick(updateGenreArrows) // the genre chips are on screen now: show the right arrows
   restart()
 })
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  window.removeEventListener('resize', updateGenreArrows)
+})
 </script>
 
 <template>
@@ -105,7 +119,8 @@ onBeforeUnmount(() => clearInterval(timer))
       <section class="genres">
         <h2 class="genres__title">Browse by Genre</h2>
         <div class="genres__wrap">
-          <div ref="genreScroller" class="genres__list">
+          <button type="button" class="genres__arrow" aria-label="Scroll genres left" :disabled="!canScrollLeft" @click="scrollGenres(-1)">‹</button>
+          <div ref="genreScroller" class="genres__list" @scroll="updateGenreArrows">
             <BaseChip
               v-for="g in genres"
               :key="g"
@@ -114,7 +129,7 @@ onBeforeUnmount(() => clearInterval(timer))
               {{ g }}
             </BaseChip>
           </div>
-          <button type="button" class="genres__arrow" aria-label="Scroll genres" @click="scrollGenres">›</button>
+          <button type="button" class="genres__arrow" aria-label="Scroll genres right" :disabled="!canScrollRight" @click="scrollGenres(1)">›</button>
         </div>
       </section>
 
@@ -171,5 +186,6 @@ onBeforeUnmount(() => clearInterval(timer))
   border: 1px solid var(--color-border); background: var(--color-surface);
   font-size: 20px; line-height: 1;
 }
-.genres__arrow:hover { background: var(--color-surface-hover); }
+.genres__arrow:hover:not(:disabled) { background: var(--color-surface-hover); }
+.genres__arrow:disabled { opacity: 0.35; cursor: default; }
 </style>
