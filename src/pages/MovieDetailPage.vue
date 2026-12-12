@@ -121,11 +121,31 @@ const providerGroups = [
   { key: 'buy', label: 'Buy' },
   { key: 'other', label: 'Others' },
 ]
+// Compare service names loosely: "Disney+" (what the user picked) vs "Disney Plus" (what TMDB calls it),
+// "Prime Video" vs "Amazon Prime Video". Lower-case, "+" becomes "plus", everything else that is not a
+// letter or digit is dropped; then equal, or one contains the other (only when 4+ characters long).
+const normalizeService = (name) =>
+  String(name ?? '').toLowerCase().replace(/\+/g, 'plus').replace(/[^a-z0-9]/g, '')
+const sameService = (a, b) => {
+  const x = normalizeService(a)
+  const y = normalizeService(b)
+  if (!x || !y) return false
+  if (x === y) return true
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x]
+  return short.length >= 4 && long.includes(short)
+}
+const ownsService = (name) => auth.isLoggedIn && prefs.providers.some((mine) => sameService(mine, name))
+
 const visibleProviderGroups = computed(() =>
   providerGroups
-    .map((g) => ({ ...g, items: movie.value?.providers?.[g.key] ?? [] }))
+    .map((g) => ({
+      ...g,
+      items: (movie.value?.providers?.[g.key] ?? []).map((name) => ({ name, mine: ownsService(name) })),
+    }))
     .filter((g) => g.items.length),
 )
+// True when at least one service on this page is one the user picked in Onboarding (drives the legend).
+const hasMyService = computed(() => visibleProviderGroups.value.some((g) => g.items.some((i) => i.mine)))
 
 const tabs = computed(() => [
   { key: 'overview', label: 'Overview' },
@@ -473,9 +493,17 @@ const statusModel = computed({
             <div v-for="g in visibleProviderGroups" :key="g.key" class="watch__group">
               <h3 class="watch__label">{{ g.label }}</h3>
               <div class="watch__tags">
-                <BaseTag v-for="p in g.items" :key="p" :label="p" />
+                <BaseTag
+                  v-for="p in g.items"
+                  :key="p.name"
+                  :class="{ 'watch__mine': p.mine }"
+                  :title="p.mine ? 'One of your streaming services' : undefined"
+                >
+                  <span v-if="p.mine" aria-hidden="true">✓ </span>{{ p.name }}<span v-if="p.mine" class="sr-only"> (your service)</span>
+                </BaseTag>
               </div>
             </div>
+            <p v-if="hasMyService" class="watch__legend">✓ = one of your streaming services</p>
           </template>
           <p v-else class="muted">No streaming information available.</p>
 
@@ -618,6 +646,13 @@ const statusModel = computed({
 .watch__group { margin-top: var(--space-4); }
 .watch__label { font-family: var(--font-body); font-size: var(--text-md); font-weight: 600; margin-bottom: var(--space-2); }
 .watch__tags { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.watch__tags :deep(.watch__mine) {
+  border-color: var(--color-nav-active);
+  color: var(--color-nav-active);
+  font-weight: 600;
+}
+.watch__legend { margin-top: var(--space-4); color: var(--color-text-muted); font-size: var(--text-sm); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .watch__credit { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--color-border); color: var(--color-text-muted); font-size: var(--text-sm); }
 .watch__credit a { color: var(--color-nav-active); }
 .watch__credit a:hover { text-decoration: underline; }
