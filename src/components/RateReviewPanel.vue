@@ -12,8 +12,10 @@ const props = defineProps({
   subtitle: { type: String, default: '' },
   review: { type: Object, default: null }, // the user's existing review, if any (edit mode)
   busy: Boolean,
+  showRemove: { type: Boolean, default: true }, // the "Delete my rating" button
+  requireText: Boolean, // the review text may not be empty (used when editing a written review)
 })
-const emit = defineEmits(['submit', 'remove'])
+const emit = defineEmits(['submit', 'remove', 'cancel'])
 
 const rating = ref(0)
 const text = ref('')
@@ -31,9 +33,15 @@ const fill = () => {
 watch(() => props.review, fill, { immediate: true })
 watch(rating, () => { errors.rating = '' })
 
+const cancel = () => {
+  fill()
+  emit('cancel')
+}
+
 const submit = () => {
   errors.rating = rating.value ? '' : 'Please choose a star rating.'
   errors.text = text.value.length > MAX_LENGTH ? `Reviews can be up to ${MAX_LENGTH} characters.` : ''
+  if (props.requireText && !text.value.trim()) errors.text = 'Write something, or delete your review instead.'
   if (errors.rating || errors.text) return
   emit('submit', { rating: rating.value, text: text.value.trim(), spoiler: spoiler.value })
 }
@@ -59,7 +67,7 @@ const submit = () => {
     <BaseTextarea
       v-model="text"
       label="Write a review"
-      placeholder="What did you think? (optional)"
+      :placeholder="requireText ? 'What did you think?' : 'What did you think? (optional)'"
       :rows="4"
       :error="errors.text"
     />
@@ -68,8 +76,8 @@ const submit = () => {
     <BaseCheckbox v-model="spoiler" label="Contains spoilers" />
 
     <div class="rate__actions">
-      <BaseButton v-if="review" variant="text" :disabled="busy" @click="emit('remove')">Delete my rating</BaseButton>
-      <BaseButton variant="text" @click="fill">Cancel</BaseButton>
+      <BaseButton v-if="review && showRemove" variant="text" :disabled="busy" @click="emit('remove')">Delete my rating</BaseButton>
+      <BaseButton variant="text" @click="cancel">Cancel</BaseButton>
       <BaseButton :disabled="busy" @click="submit">{{ review ? 'Save' : 'Submit' }}</BaseButton>
     </div>
   </section>

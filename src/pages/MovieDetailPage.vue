@@ -21,7 +21,9 @@ import BaseDropdown from '@/components/BaseDropdown.vue'
 import BaseTabs from '@/components/BaseTabs.vue'
 import BaseTag from '@/components/BaseTag.vue'
 import MovieCard from '@/components/MovieCard.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import RateReviewPanel from '@/components/RateReviewPanel.vue'
+import ReviewEditDialog from '@/components/ReviewEditDialog.vue'
 import ReportPanel from '@/components/ReportPanel.vue'
 import ReviewCard from '@/components/ReviewCard.vue'
 import ScoreBadge from '@/components/ScoreBadge.vue'
@@ -175,14 +177,23 @@ async function handleHelpful(review) {
 }
 
 const scrollToPanel = () => quickAccessEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-const onEditReview = () => scrollToPanel()
 
-// The user's own rating or review (if any) fills the Rate & Review panel in edit mode.
+// The user's own rating or review (if any).
 const ownEntry = computed(() => reviews.value.find(isOwn) ?? null)
+// Their written review. Once they have one, Quick Access goes away: Edit and Delete are on the review itself.
+const ownReview = computed(() => (ownEntry.value?.id ? ownEntry.value : null))
+
+// Edit opens a popup; Delete asks first.
+const editOpen = ref(false)
+const deleteOpen = ref(false)
+const deleting = ref(false)
+const onEditReview = () => { editOpen.value = true }
+const onDeleteReview = () => { deleteOpen.value = true }
 const movieSubtitle = computed(() => [movie.value?.year, runtimeLabel.value].filter(Boolean).join(' · '))
 
+// Resolves to true when everything was saved (the edit popup closes only then).
 async function handleSubmitReview(form) {
-  if (!requireLogin('rate and review movies')) return
+  if (!requireLogin('rate and review movies')) return false
   saving.value = true
   const own = ownEntry.value
   try {
@@ -196,25 +207,40 @@ async function handleSubmitReview(form) {
     await refreshReviewsAndScore()
     toast.show(form.text ? (own?.id ? 'Your review was updated' : 'Your review was posted') : 'Your rating was saved')
     activeTab.value = 'reviews'
+    return true
   } catch (e) {
     toast.show(e?.message || 'Could not save your review', 'error')
     await refreshReviewsAndScore().catch(() => {}) // the stars may have been saved even if the text was not
+    return false
   } finally {
     saving.value = false
   }
 }
 
+async function submitEdit(form) {
+  if (await handleSubmitReview(form)) editOpen.value = false
+}
+
 // Removes the rating together with any review text.
 async function handleRemoveRating() {
+  const hadReview = Boolean(ownReview.value)
   try {
     await removeRating(movie.value.id)
     await refreshReviewsAndScore()
-    toast.show('Your rating and review were deleted')
+    toast.show(hadReview ? 'Your review was deleted' : 'Your rating was deleted')
+    return true
   } catch (e) {
-    toast.show(e?.message || 'Could not delete your rating', 'error')
+    toast.show(e?.message || 'Could not delete your review', 'error')
+    return false
   }
 }
-const onDeleteReview = () => handleRemoveRating()
+
+async function confirmDeleteReview() {
+  deleting.value = true
+  const done = await handleRemoveRating()
+  deleting.value = false
+  if (done) deleteOpen.value = false
+}
 
 // Reports are for reviews only: pick one with its Report button.
 const reportTarget = computed(() => reportOverride.value)
@@ -460,11 +486,12 @@ const statusModel = computed({
         </aside>
       </div>
 
-      <!-- Quick Access: inline panels (no popups) -->
-      <section ref="quickAccessEl" class="quick" aria-label="Quick Access">
+      <!-- Quick Access: rate and review. Gone once you have written a review (use Edit / Delete on it) -->
+      <section v-if="!ownReview || reportTarget" ref="quickAccessEl" class="quick" aria-label="Quick Access">
         <h2 class="quick__title">Quick Access</h2>
         <div class="quick__grid">
           <RateReviewPanel
+            v-if="!ownReview"
             :movie="movie"
             :subtitle="movieSubtitle"
             :review="ownEntry"
@@ -482,6 +509,26 @@ const statusModel = computed({
           />
         </div>
       </section>
+
+      <ReviewEditDialog
+        :open="editOpen"
+        :movie="movie"
+        :subtitle="movieSubtitle"
+        :review="ownReview"
+        :busy="saving"
+        @close="editOpen = false"
+        @submit="submitEdit"
+      />
+      <ConfirmDialog
+        :open="deleteOpen"
+        title="Delete review"
+        message="Are you sure you want to delete your review?"
+        detail="Your star rating will be removed too."
+        confirm-label="Delete"
+        :busy="deleting"
+        @close="deleteOpen = false"
+        @confirm="confirmDeleteReview"
+      />
     </template>
   </main>
 </template>
