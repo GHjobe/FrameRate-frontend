@@ -156,16 +156,12 @@ async function submitRegister() {
           />
           <div class="row">
             <BaseCheckbox v-model="loginForm.remember" label="Remember me" />
-            <a href="#" class="link" @click.prevent="toast.show('Password reset is not available yet.', 'error')">
-              Forgot password?
-            </a>
           </div>
           <BaseButton type="submit" :disabled="loading">{{ loading ? 'Logging in…' : 'Log in' }}</BaseButton>
           <p class="switch">
             Don’t have an account?
             <button type="button" class="link" @click="setMode('register')">Register</button>
           </p>
-          <p class="hint">Demo: demo_user / Password1! (moderator: mod_demo)</p>
         </form>
 
         <!-- REGISTER -->

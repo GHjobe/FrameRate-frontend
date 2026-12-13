@@ -20,3 +20,12 @@ export const removeFavorite = async (movieId) => {
   await http.delete(`/favorites/${Number(movieId)}`)
   return true
 }
+
+// PUT /api/users/me changes the username and/or the password. Send only what changes:
+//   { username }   and/or   { currentPassword, newPassword }
+// Resolves to the updated user. Rejects with an ApiError whose fields name the inputs to mark
+// (username, currentPassword, newPassword).
+export async function updateAccount(changes) {
+  const { data } = await http.put('/users/me', changes)
+  return data
+}
