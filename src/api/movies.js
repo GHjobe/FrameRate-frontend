@@ -38,6 +38,16 @@ export const getTopRated = async () => {
   return (await http.get('/movies/discover', { params: { sort: 'top_rated' } })).data.results
 }
 
+// One page of FrameRate's ranking for the "see all" page: {movies, hasMore, fallback}.
+// A page shorter than perPage is the last one. While nobody has rated anything, TMDB's best rated
+// movies are shown instead (fallback = true), like the Home page row does.
+export const getTopRatedPage = async (page = 1, perPage = 20) => {
+  const { data } = await http.get('/movies/top-rated', { params: { page, per_page: perPage } })
+  if (data.length || page > 1) return { movies: data, hasMore: data.length === perPage, fallback: false }
+  const res = (await http.get('/movies/discover', { params: { sort: 'top_rated', page } })).data
+  return { movies: res.results, hasMore: res.page < res.totalPages, fallback: true }
+}
+
 // GET /api/recommendations sends {items: [{tmdb_id, title, year, genres, poster_path, predicted_score, reason}]}.
 // predicted_score is a star rating from 1 to 5 (or null). reason is a code, shown here as a sentence.
 const REASONS = {
