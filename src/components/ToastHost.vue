@@ -7,7 +7,7 @@ const toast = useToastStore()
 
 <template>
   <div class="toast-host">
-    <BaseToast v-for="t in toast.items" :key="t.id" :message="t.message" :type="t.type" @close="toast.dismiss(t.id)" />
+    <BaseToast v-for="t in toast.items" :key="t.id" :message="t.message" :type="t.type" :actions="t.actions" @close="toast.dismiss(t.id)" />
   </div>
 </template>
 
