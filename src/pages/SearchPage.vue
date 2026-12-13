@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { addToWatchlistIfMissing } from '@/api/watchlist'
-import { discoverByGenre, getPopular, searchMovies } from '@/api/movies'
+import { discoverByGenre, getPopular, getTopRatedPage, searchMovies } from '@/api/movies'
 import MovieCard from '@/components/MovieCard.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 
@@ -26,9 +26,40 @@ const genreTotalPages = ref(1)
 const genreLoading = ref(false)
 const genreError = ref(false)
 
+// Top Rated on FrameRate, from the Home page's "See all": /search?list=top-rated
+const topList = computed(() => route.query.list === 'top-rated')
+const topMovies = ref([])
+const topPage = ref(1)
+const topHasMore = ref(false)
+const topFallback = ref(false)
+const topLoading = ref(false)
+const topError = ref(false)
+
 let debounceTimer = null
 let requestId = 0
 let genreRequestId = 0
+let topRequestId = 0
+
+// Loads the first page of the ranking, or the next one when more is true.
+async function loadTop(more = false) {
+  const id = ++topRequestId
+  const page = more ? topPage.value + 1 : 1
+  topLoading.value = true
+  topError.value = false
+  if (!more) topMovies.value = []
+  try {
+    const data = await getTopRatedPage(page)
+    if (id !== topRequestId) return
+    topMovies.value = more ? [...topMovies.value, ...data.movies] : data.movies
+    topPage.value = page
+    topHasMore.value = data.hasMore
+    if (!more) topFallback.value = data.fallback
+  } catch {
+    if (id === topRequestId) topError.value = true
+  } finally {
+    if (id === topRequestId) topLoading.value = false
+  }
+}
 
 // Loads the first page of the genre, or the next one when more is true.
 async function loadGenre(more = false) {
@@ -50,6 +81,12 @@ async function loadGenre(more = false) {
     if (id === genreRequestId) genreLoading.value = false
   }
 }
+
+// Opening or leaving the Top Rated list.
+watch(topList, async (value) => {
+  if (value) return loadTop()
+  if (!genre.value && !popular.value.length) popular.value = await getPopular()
+})
 
 // A different genre in the URL (or none) loads that genre.
 watch(genre, async (value) => {
@@ -104,6 +141,11 @@ async function addToWatchlist(movie) {
 }
 
 onMounted(async () => {
+  if (topList.value && !query.value.trim()) {
+    loading.value = false
+    loadTop()
+    return
+  }
   if (genre.value && !query.value.trim()) {
     loading.value = false
     loadGenre()
@@ -147,6 +189,33 @@ onBeforeUnmount(() => clearTimeout(debounceTimer))
         <MovieCard v-for="m in results" :key="m.id" :movie="m" @add="addToWatchlist" />
       </div>
       <p v-else class="empty">No movies found. Try a different title.</p>
+    </section>
+
+    <!-- FrameRate's own ranking, from "See all" on the Home page -->
+    <section v-else-if="topList" class="block">
+      <h2 class="block__title">
+        Top Rated on FrameRate
+        <button type="button" class="block__clear" @click="router.push({ name: 'search' })">Clear</button>
+      </h2>
+      <p v-if="topFallback" class="note">Nobody has rated a movie yet, so these are TMDB’s best rated. Rate some to build FrameRate’s own ranking.</p>
+      <div v-if="topLoading && !topMovies.length" class="grid">
+        <SkeletonLoader v-for="n in 5" :key="n" width="180px" height="320px" />
+      </div>
+      <p v-else-if="topError" class="empty">
+        We couldn’t load the ranking.
+        <button type="button" class="block__clear" @click="loadTop()">Try again</button>
+      </p>
+      <p v-else-if="!topMovies.length" class="empty">No rated movies yet.</p>
+      <template v-else>
+        <div class="grid">
+          <MovieCard v-for="m in topMovies" :key="m.id" :movie="m" @add="addToWatchlist" />
+        </div>
+        <div v-if="topHasMore" class="more">
+          <button type="button" class="more__btn" :disabled="topLoading" @click="loadTop(true)">
+            {{ topLoading ? 'Loading…' : 'Show more' }}
+          </button>
+        </div>
+      </template>
     </section>
 
     <!-- One genre, from Browse by Genre on the Home page -->
@@ -227,6 +296,7 @@ onBeforeUnmount(() => clearTimeout(debounceTimer))
 .block__title { font-family: var(--font-body); font-size: var(--text-lg); font-weight: 600; margin-bottom: var(--space-4); }
 .block__count { color: var(--color-text-muted); font-weight: 400; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, 180px); gap: var(--space-6) var(--space-4); }
+.note { color: var(--color-text-muted); font-size: var(--text-sm); margin-bottom: var(--space-4); }
 .empty { color: var(--color-text-muted); padding: var(--space-8) 0; text-align: center; }
 .block__clear { background: none; color: var(--color-primary); font-size: var(--text-sm); font-weight: 600; margin-left: var(--space-3); }
 .block__clear:hover { text-decoration: underline; }

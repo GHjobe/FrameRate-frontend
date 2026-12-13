@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
         title="Top Rated on FrameRate"
         :movies="topRated"
         :loading="loading"
-        see-all-to="/search"
+        :see-all-to="{ name: 'search', query: { list: 'top-rated' } }"
         @add="addToWatchlist"
       />
       <MovieRow title="Popular Now" :movies="popular" :loading="loading" see-all-to="/search" @add="addToWatchlist" />
