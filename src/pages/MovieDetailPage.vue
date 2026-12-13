@@ -216,6 +216,9 @@ async function handleSubmitReview(form) {
   if (!requireLogin('rate and review movies')) return false
   saving.value = true
   const own = ownEntry.value
+  // A brand-new rating, or review text written for the first time: the moment to offer "Watched".
+  // Editing an existing review does not ask again.
+  const isNew = !own || Boolean(form.text && !own.id)
   try {
     await saveRating(movie.value.id, form.rating)
     if (form.text) {
@@ -225,7 +228,8 @@ async function handleSubmitReview(form) {
       await deleteReview(own.id) // the text was cleared: keep the stars, drop the review
     }
     await refreshReviewsAndScore()
-    toast.show(form.text ? (own?.id ? 'Your review was updated' : 'Your review was posted') : 'Your rating was saved')
+    const message = form.text ? (own?.id ? 'Your review was updated' : 'Your review was posted') : 'Your rating was saved'
+    if (!(isNew && (await offerWatched(message)))) toast.show(message)
     activeTab.value = 'reviews'
     return true
   } catch (e) {
@@ -235,6 +239,47 @@ async function handleSubmitReview(form) {
   } finally {
     saving.value = false
   }
+}
+
+// After a new rating or review, keep the watchlist in step. Shows its own toast and returns true,
+// or returns false when nothing is needed (the caller then shows the ordinary toast):
+//  - not on the watchlist: add it as Watched and say so
+//  - Plan to Watch or On Hold: ask "Move to Watched?" with Confirm / No
+//  - already Watched, or Dropped (a deliberate choice, so it is left alone): nothing
+// A failure here never affects the rating or review, which were saved already.
+async function offerWatched(message) {
+  const id = movie.value.id
+  try {
+    await refreshWatchlist()
+    const item = watchlistItem.value
+    if (!item) {
+      await addToWatchlist(id, 'watched')
+      await refreshWatchlist()
+      toast.show(`${message}. Movie automatically set to Watched.`)
+      return true
+    }
+    if (item.status === 'plan' || item.status === 'hold') {
+      toast.show(`${message}! Move movie to Watched?`, 'success', 10000, [
+        {
+          label: 'Confirm',
+          onClick: async () => {
+            try {
+              await updateWatchlistStatus(id, 'watched')
+              await refreshWatchlist()
+              toast.show('Moved to Watched')
+            } catch {
+              toast.show('Could not update your watchlist', 'error')
+            }
+          },
+        },
+        { label: 'No' },
+      ])
+      return true
+    }
+  } catch {
+    // the watchlist could not be read or changed: just show the normal message
+  }
+  return false
 }
 
 async function submitEdit(form) {
