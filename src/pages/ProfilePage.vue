@@ -1,13 +1,14 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { getProfileActivity } from '@/api/profile'
+import { getProfileActivity, updateAccount } from '@/api/profile'
 import { useAuthStore } from '@/stores/auth'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useToastStore } from '@/stores/toast'
 import BaseAvatar from '@/components/BaseAvatar.vue'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseDropdown from '@/components/BaseDropdown.vue'
+import EditProfileDialog from '@/components/EditProfileDialog.vue'
 import BaseTabs from '@/components/BaseTabs.vue'
 import BaseToggle from '@/components/BaseToggle.vue'
 import PageBanner from '@/components/PageBanner.vue'
@@ -40,6 +41,32 @@ watch(activeTab, () => { showAll.value = false })
 
 
 const username = computed(() => auth.user?.username ?? '')
+
+// ---- Edit profile: username and/or password ----
+const editOpen = ref(false)
+const editErrors = ref({})
+const editBusy = ref(false)
+
+function openEdit() {
+  editErrors.value = {}
+  editOpen.value = true
+}
+
+async function saveProfile(changes) {
+  editBusy.value = true
+  editErrors.value = {}
+  try {
+    const user = await updateAccount(changes)
+    auth.renameUser(user.username)
+    editOpen.value = false
+    toast.show(changes.newPassword && !changes.username ? 'Password changed' : 'Profile updated')
+  } catch (e) {
+    if (e?.fields && Object.keys(e.fields).length) editErrors.value = e.fields
+    else toast.show(e?.message || 'Could not update your profile', 'error')
+  } finally {
+    editBusy.value = false
+  }
+}
 
 
 const tabs = computed(() => [
@@ -184,10 +211,18 @@ watch(
             <span>Joined {{ joinedText }} · {{ prefs.region }}</span>
           </p>
         </div>
-        <BaseButton class="banner__edit" variant="secondary" @click="toast.show('Editing your profile is not available yet')">
+        <BaseButton class="banner__edit" variant="secondary" @click="openEdit">
           Edit profile
         </BaseButton>
       </PageBanner>
+      <EditProfileDialog
+        :open="editOpen"
+        :username="username"
+        :errors="editErrors"
+        :busy="editBusy"
+        @close="editOpen = false"
+        @submit="saveProfile"
+      />
 
 
       <div class="container profile__body">

@@ -32,6 +32,25 @@ export const useAuthStore = defineStore('auth', {
       // Returns the promise for the saved preferences, so restore() can wait for them.
       return usePreferencesStore().loadForUser(this.user.username)
     },
+    // The user chose a new username. Settings this browser keeps per username (language, party, preferences)
+    // move to the new name, so nothing is lost; then the stored user takes the new name.
+    renameUser(newName) {
+      const oldName = this.user?.username
+      if (!oldName || oldName === newName) return
+      try {
+        const suffix = `:${oldName}`
+        for (const key of Object.keys(localStorage)) {
+          if (!key.startsWith('framerate_') || !key.endsWith(suffix)) continue
+          localStorage.setItem(key.slice(0, -suffix.length) + `:${newName}`, localStorage.getItem(key))
+          localStorage.removeItem(key)
+        }
+      } catch {
+        // blocked storage: nothing to move
+      }
+      const preferences = usePreferencesStore()
+      if (preferences.owner === oldName) preferences.owner = newName
+      this.user = { ...this.user, username: newName }
+    },
     // The email was verified (on the Verify page), so rating and reviewing are allowed now.
     markVerified() {
       if (this.user) this.user = { ...this.user, emailVerified: true }
