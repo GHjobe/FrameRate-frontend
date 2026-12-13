@@ -64,7 +64,9 @@ const toRecommendation = (r) => ({
   poster: posterUrl(r.poster_path),
   synopsis: '',
   match: typeof r.predicted_score === 'number' ? Math.round(r.predicted_score * 20) : null, // 4.5 stars = 90%
-  reason: REASONS[r.reason] ?? 'Picked for you',
+  reason:
+    (REASONS[r.reason] ?? 'Picked for you') +
+    (r.matched_genres?.length ? ` · Matches your genres: ${r.matched_genres.join(', ')}` : ''),
 })
 
 // Personal picks, best match first. Needs a login.

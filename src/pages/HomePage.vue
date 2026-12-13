@@ -1,7 +1,8 @@
 <script setup>
-import { nextTick, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, nextTick, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { usePreferencesStore } from '@/stores/preferences'
 import { useToastStore } from '@/stores/toast'
 import { addToWatchlistIfMissing } from '@/api/watchlist'
 import { getFeatured, getGenres, getTopRated, getPopular, getRecommended } from '@/api/movies'
@@ -11,11 +12,19 @@ import MovieRow from '@/components/MovieRow.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
+const prefs = usePreferencesStore()
 const toast = useToastStore()
 
 const loading = ref(true)
 const featured = ref([])
 const genres = ref([])
+
+// The user's favourite genres (Onboarding or Profile) come first and carry a star; the rest keep their order.
+const orderedGenres = computed(() => {
+  const mine = auth.isLoggedIn ? prefs.genres.map((g) => g.toLowerCase()) : []
+  const list = genres.value.map((name) => ({ name, mine: mine.includes(name.toLowerCase()) }))
+  return [...list.filter((g) => g.mine), ...list.filter((g) => !g.mine)]
+})
 const topRated = ref([])
 const popular = ref([])
 const recommended = ref([])
@@ -122,11 +131,13 @@ onBeforeUnmount(() => {
           <button type="button" class="genres__arrow" aria-label="Scroll genres left" :disabled="!canScrollLeft" @click="scrollGenres(-1)">‹</button>
           <div ref="genreScroller" class="genres__list" @scroll="updateGenreArrows">
             <BaseChip
-              v-for="g in genres"
-              :key="g"
-              @click="router.push({ name: 'search', query: { genre: g } })"
+              v-for="g in orderedGenres"
+              :key="g.name"
+              :class="{ 'genres__mine': g.mine }"
+              :title="g.mine ? 'One of your favourite genres' : undefined"
+              @click="router.push({ name: 'search', query: { genre: g.name } })"
             >
-              {{ g }}
+              <span v-if="g.mine" aria-hidden="true">★ </span>{{ g.name }}<span v-if="g.mine" class="sr-only"> (favourite)</span>
             </BaseChip>
           </div>
           <button type="button" class="genres__arrow" aria-label="Scroll genres right" :disabled="!canScrollRight" @click="scrollGenres(1)">›</button>
@@ -154,6 +165,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.genres__mine { border-color: var(--color-nav-active); color: var(--color-nav-active); font-weight: 600; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .hero { position: relative; height: 460px; overflow: hidden; background: var(--color-surface); }
 .hero__slide {
   position: absolute; inset: 0;
